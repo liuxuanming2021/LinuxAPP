@@ -132,6 +132,7 @@ struct ChatView: View {
         switch source {
         case "app": return " · App"
         case "link": return " · FS1安卓端"
+        case "SizhiAI": return " · SizhiAI"
         case "console": return " · 控制台"
         default: return " · 游戏"
         }

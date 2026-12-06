@@ -590,7 +590,7 @@ GET  /api/admin/reports?filter=handled
 
 | 改了什么 | 说明 |
 | --- | --- |
-| 来源能分清 | 聊天页每条消息后面现在有三种来源：`· 游戏`（游戏里说的）、`· App`（NalxerApp 自己发的）、`· FS1安卓端`（装了 NalxerLink 的安卓客户端发的）。 |
+| 来源能分清 | 聊天页每条消息后面现在有四种来源：`· 游戏`（游戏里说的）、`· App`（NalxerApp 自己发的）、`· FS1安卓端`（装了 NalxerLink 的安卓客户端发的）、`· SizhiAI`（SizhiAI 插件写进来的思知回答，source 字段为 `SizhiAI`）。 |
 | 怎么认出来的 | `NalxerLink` 的 `ChatService.post(name, text)` 会 `Bukkit.broadcastMessage("§7[§bApp§7] §f名字§7: §f内容")`，这行会落到 `logs/latest.log`。`LogTail` 按 `[App] 名字: 内容` 解析成 `source=link`，名字用真实玩家名。 |
 | 不碰那个插件 | 全程只读日志文件，`NalxerLink` 怎么升级都不影响；不用它的 HTTP 接口、不需要 token。 |
 | 日志前缀兼容 | Paper 的 `[22:24:01] [Server thread/INFO]: …` 会被逐层剥掉，只剥「时间」和「线程/级别」两种方括号，`[App]` / `[Server]` 这种正式前缀留着。颜色码先 `stripColor` 再匹配。 |
