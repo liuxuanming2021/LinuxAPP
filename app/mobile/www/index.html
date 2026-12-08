@@ -59,6 +59,23 @@
 </div>
 
 <!-- 用户协议弹层（点击《用户协议》打开，登录页不勾选不放行） -->
+<div id="mk-modal" class="terms-modal hidden">
+    <div class="terms-sheet mk-sheet">
+      <div class="terms-head"><b>补签日历</b><button id="btn-mk-close" class="terms-close">关闭</button></div>
+      <div class="mk-body">
+        <div class="mk-nav">
+          <button id="mk-prev" class="btn btn-mini">‹ 上个月</button>
+          <b id="mk-title">—</b>
+          <button id="mk-next" class="btn btn-mini">下个月 ›</button>
+        </div>
+        <div class="mk-week"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div>
+        <div class="mk-grid" id="mk-grid"></div>
+        <div class="hint" id="mk-hint">选一天补签，每次扣 1 张补签卡</div>
+        <button id="btn-mk-do" class="btn btn-primary btn-block" disabled>选中日期后补签</button>
+      </div>
+    </div>
+  </div>
+
 <div id="terms-modal" class="terms-modal hidden">
   <div class="terms-sheet">
     <div class="terms-head">
@@ -130,6 +147,8 @@
           </div>
           <button id="btn-checkin" class="btn btn-primary btn-mini">签到</button>
         </div>
+        <div class="buffs-row" id="ck-buffs"></div>
+        <button id="btn-makeup" class="btn btn-mini btn-block" style="margin-top:10px">补签 · 用补签卡</button>
       </div>
 
       <div class="card" id="me-live-card">
@@ -469,7 +488,7 @@
         <div class="card-title"><h2>关于软件</h2></div>
         <div class="kv">
           <span>软件名称</span><b>LinuxAPP</b>
-          <span>版本</span><b>26.13.75 正式版</b>
+          <span>版本</span><b>26.13.76 正式版</b>
           <span>作者</span><b>Linux582021</b>
           <span>官网</span><b>linux.nalxer.top</b>
           <span>配套服务端</span><b id="set-server-ver">LinuxAPP —</b>
@@ -480,7 +499,7 @@
       <button id="btn-logout" class="btn btn-block" style="margin-bottom:8px">退出登录</button>
 
       <div class="about-foot">
-        <span>Linalux 26.13.75</span>
+        <span>Linalux 26.13.76</span>
         <span class="dot">·</span>
         <span>作者 Linux582021</span>
       </div>
