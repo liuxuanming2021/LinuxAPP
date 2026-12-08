@@ -180,15 +180,25 @@ struct MeView: View {
                     .font(.system(size: 12)).foregroundColor(DS.muted)
             }
             Spacer()
-            Button { store.signIn() } label: {
-                Text(store.signedToday ? "已签到" : "签到")
-                    .font(.system(size: 14, weight: .semibold))
-                    .padding(.horizontal, 18).padding(.vertical, 9)
-                    .background(store.signedToday ? DS.chip : accent)
-                    .foregroundColor(store.signedToday ? DS.muted : .white)
-                    .clipShape(Capsule())
+            HStack(spacing: 8) {
+                Button { showMakeup = true } label: {
+                    Text("补签")
+                        .font(.system(size: 14, weight: .semibold))
+                        .padding(.horizontal, 14).padding(.vertical, 9)
+                        .background(DS.chip)
+                        .foregroundColor(DS.text)
+                        .clipShape(Capsule())
+                }
+                Button { store.signIn() } label: {
+                    Text(store.signedToday ? "已签到" : "签到")
+                        .font(.system(size: 14, weight: .semibold))
+                        .padding(.horizontal, 18).padding(.vertical, 9)
+                        .background(store.signedToday ? DS.chip : accent)
+                        .foregroundColor(store.signedToday ? DS.muted : .white)
+                        .clipShape(Capsule())
+                }
+                .disabled(store.signedToday)
             }
-            .disabled(store.signedToday)
         }
         .padding(14)
         .background(DS.card)
@@ -201,7 +211,7 @@ struct MeView: View {
                 buffPill(store.buffAuto, store.buffAuto ? "自动签到 · 剩 \(store.buffAutoLeft)" : "自动签到 未开通")
                 buffPill(store.buffDouble, store.buffDouble ? "双倍奖励 · 剩 \(store.buffDoubleLeft)" : "双倍奖励 未开通")
             }
-            Text("补签卡和权益卡可以在服务器里的点卷商店「签到卡」分类买，抽奖也有机会抽到。")
+            Text("补签卡和权益卡可以在 App 的线上商店买，抽奖也有机会抽到。")
                 .font(.system(size: 11.5)).foregroundColor(DS.muted)
         }
         .padding(14)
@@ -211,8 +221,6 @@ struct MeView: View {
         .overlay(
             RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(DS.cardLine, lineWidth: 1)
         )
-        .contentShape(Rectangle())
-        .onTapGesture { showMakeup = true }
     }
 
     private func buffPill(_ on: Bool, _ text: String) -> some View {
