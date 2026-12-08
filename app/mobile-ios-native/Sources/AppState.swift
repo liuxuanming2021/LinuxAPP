@@ -43,6 +43,10 @@ final class AppState: ObservableObject {
     @Published var checkInDays = 0
     @Published var signedToday = false
     @Published var signStreak = 0
+    @Published var buffAuto = false
+    @Published var buffDouble = false
+    @Published var buffAutoLeft = ""
+    @Published var buffDoubleLeft = ""
 
     // 社交
     /// world / team。切频道先清空，否则会先看到上一个频道的消息（队伍频道"乱跳"就是这个）
@@ -380,12 +384,21 @@ final class AppState: ObservableObject {
         do {
             let r = try await APIClient.shared.get("/api/checkin")
             let info = (r["info"] as? [String: Any]) ?? [:]
+            let buffs = (r["buffs"] as? [String: Any]) ?? [:]
             let claimed = (info["claimed"] as? Bool) ?? false
             let streak = (info["streak"] as? Int) ?? 0
+            let auto = (buffs["auto"] as? Bool) ?? ((info["auto"] as? Bool) ?? false)
+            let dbl = (buffs["double"] as? Bool) ?? ((info["double"] as? Bool) ?? false)
+            let autoLeft = (buffs["auto_left"] as? String) ?? ((info["auto_left"] as? String) ?? "")
+            let dblLeft = (buffs["double_left"] as? String) ?? ((info["double_left"] as? String) ?? "")
             self.onMain {
                 self.signedToday = claimed
                 self.signStreak = streak
                 self.checkInDays = streak
+                self.buffAuto = auto
+                self.buffDouble = dbl
+                self.buffAutoLeft = autoLeft
+                self.buffDoubleLeft = dblLeft
             }
         } catch { /* 静默：签到信息拉不到不影响主页面 */ }
     }
