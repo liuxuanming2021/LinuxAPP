@@ -28,6 +28,7 @@
   var PAGE_TITLE = {
     me: ['我的数据', ''],
     chat: ['社交', '公屏 / 队伍频道 / 队伍'],
+    shop: ['线上商店', '点卷 / 金币直接买'],
     title: ['头衔', 'LinuxTitle'],
     admin: ['服务器管理', '玩家 / 举报 / 惩罚 / 假人 / 命令'],
     more: ['更多', '设置 / 接口地址 / 关于'],
@@ -807,7 +808,8 @@
     state.canManage = c.view === true;
     state.moderatorOnly = state.canManage && state.role !== 'owner' && state.role !== 'su' && state.role !== 'admin';
 
-    show('tab-admin', state.canManage);
+    show('tab-admin', false);
+    show('more-admin-entry', state.canManage);
     var card = $('admin-card');
     if (card) card.classList.toggle('hidden', !state.canManage);
 
@@ -855,13 +857,13 @@
   // ── 页面切换 ─────────────────────────────────────────
 
   var PAGE_IDS = {
-    me: 'page-me', chat: 'page-chat',
+    me: 'page-me', chat: 'page-chat', shop: 'page-shop',
     title: 'page-titles', admin: 'page-admin', more: 'page-more',
     servers: 'page-servers', pdetail: 'page-pdetail'
   };
 
   // 底栏顺序，用来决定切页时从左边还是右边滑进来
-  var PAGE_ORDER = ['me', 'chat', 'title', 'admin', 'more'];
+  var PAGE_ORDER = ['me', 'chat', 'shop', 'title', 'more'];
 
   function switchPage(page) {
     if (!PAGE_IDS[page]) page = 'me';
@@ -965,6 +967,7 @@
       loadTeam();   // 队伍面板也在聊天页里
     }
     else if (page === 'title') loadTitles();
+    else if (page === 'shop') loadShop();
     else if (page === 'admin') { state.adminTab = 'online'; setAdminTab('online'); }
     else if (page === 'servers') renderServerRows();
     else if (page === 'pdetail' && state.detailName) playerDetail(state.detailName, true);
@@ -974,6 +977,113 @@
       renderCryptoStatus();
       if (state.admin) loadStatus();
     }
+  }
+
+  // ── 线上商店 ─────────────────────────────────────────
+
+  var shopCache = { cats: [], items: [], cat: '', balance: {} };
+
+  function loadShop() {
+    api('/api/shop').then(function (r) {
+      var d = (r && r.data) || {};
+      if (!d.ok) { toast((r && r.message) || '商店加载失败'); return; }
+      shopCache.cats = d.categories || [];
+      shopCache.items = d.items || [];
+      shopCache.balance = d.balance || {};
+      if (!shopCache.cat && shopCache.cats.length) shopCache.cat = shopCache.cats[0].id;
+      renderShop();
+    }).catch(function (e) { toast('商店加载失败：' + e.message); });
+  }
+
+  function moneyText(cur, n) {
+    n = Math.round(Number(n) || 0);
+    return (cur === 'coins' ? '🪙 ' : '💎 ') + fmtAmount(n);
+  }
+
+  function renderShop() {
+    if ($('shop-coins')) $('shop-coins').textContent = fmtAmount(shopCache.balance.coins || 0);
+    if ($('shop-points')) $('shop-points').textContent = fmtAmount(shopCache.balance.points || 0);
+
+    var cats = shopCache.cats || [];
+    var cs = '<button class="shop-cat' + (shopCache.cat ? '' : ' on') + '" data-cat="">全部</button>';
+    for (var i = 0; i < cats.length; i++) {
+      var c = cats[i];
+      cs += '<button class="shop-cat' + (c.id === shopCache.cat ? ' on' : '') + '" data-cat="' + esc(c.id) + '">'
+        + esc(c.icon || '🛍') + ' ' + esc(c.name || c.id) + '</button>';
+    }
+    $('shop-cats').innerHTML = cs;
+
+    var items = (shopCache.items || []).filter(function (it) {
+      return !shopCache.cat || it.category === shopCache.cat;
+    });
+    if (!items.length) { $('shop-list').innerHTML = '<p class="empty">这个分类还没有商品</p>'; return; }
+
+    var html = '';
+    for (var j = 0; j < items.length; j++) {
+      var it = items[j];
+      var locked = it.locked;
+      var can = it.canBuy !== false && !locked;
+      var btn = locked
+        ? '<span class="shop-tag">不可购买</span>'
+        : (it.maxed ? '<span class="shop-tag">已买满</span>'
+          : '<button class="btn btn-primary btn-mini shop-buy" data-id="' + esc(it.id) + '"'
+            + (can ? '' : ' disabled') + '>' + esc(moneyText(it.currency, it.price)) + '</button>');
+      html += '<div class="card shop-item' + (can ? '' : ' off') + '">'
+        + '<div class="shop-ico">' + esc(it.icon || '📦') + '</div>'
+        + '<div class="shop-main">'
+        + '<div class="shop-name">' + esc(it.name) + '</div>'
+        + '<div class="hint">' + esc(it.desc || '') + '</div>'
+        + (it.note ? '<div class="shop-note">' + esc(it.note) + '</div>' : '')
+        + (it.limit ? '<div class="shop-note">已买 ' + (it.bought || 0) + ' / ' + it.limit + '</div>' : '')
+        + (it.lockedReason ? '<div class="shop-note">' + esc(it.lockedReason) + '</div>' : '')
+        + '</div>'
+        + '<div class="shop-side">' + btn + '</div>'
+        + '</div>';
+    }
+    $('shop-list').innerHTML = html;
+  }
+
+  function buyShop(id) {
+    if (!id) return;
+    toast('正在购买…');
+    api('/api/shop/buy', { body: { id: id, qty: 1 } }).then(function (r) {
+      var d = (r && r.data) || {};
+      toast(d.ok ? (d.message || '购买成功') : (d.message || '购买失败'));
+      if (d.data) {
+        shopCache.balance = d.data.balance || shopCache.balance;
+        shopCache.items = d.data.items || shopCache.items;
+        renderShop();
+      }
+      loadMe();
+    }).catch(function (e) { toast('购买失败：' + e.message); });
+  }
+
+  // ── 排行榜（商店右上角） ─────────────────────────────
+
+  var rankKind = 'coins';
+
+  function openRank() {
+    $('rank-modal').classList.remove('hidden');
+    loadRank();
+  }
+
+  function loadRank() {
+    $('rank-list').innerHTML = '<p class="empty">加载中…</p>';
+    api('/api/rank?type=' + rankKind).then(function (r) {
+      var d = (r && r.data) || {};
+      if (!d.ok) { $('rank-list').innerHTML = '<p class="empty">' + esc(r.message || '排行榜不可用') + '</p>'; return; }
+      var rows = d.list || d.data || [];
+      if (!rows.length) { $('rank-list').innerHTML = '<p class="empty">还没有数据</p>'; return; }
+      var html = '';
+      for (var i = 0; i < rows.length; i++) {
+        var row = rows[i] || {};
+        var medal = i === 0 ? '🥇' : (i === 1 ? '🥈' : (i === 2 ? '🥉' : (i + 1)));
+        html += '<div class="rank-row"><span class="rank-no">' + medal + '</span>'
+          + '<span class="rank-name">' + esc(row.name || '—') + '</span>'
+          + '<b class="rank-val">' + esc(fmtAmount(row.value || 0)) + '</b></div>';
+      }
+      $('rank-list').innerHTML = html;
+    }).catch(function (e) { $('rank-list').innerHTML = '<p class="empty">读取失败：' + esc(e.message) + '</p>'; });
   }
 
   // ── 多服务器：界面 ───────────────────────────────────
@@ -3035,6 +3145,33 @@
   // ── 事件绑定 ─────────────────────────────────────────
 
   function bind() {
+    if ($('btn-open-admin')) $('btn-open-admin').addEventListener('click', function () { switchPage('admin'); });
+    if ($('btn-shop-rank')) $('btn-shop-rank').addEventListener('click', openRank);
+    if ($('btn-rank-close')) $('btn-rank-close').addEventListener('click', function () { $('rank-modal').classList.add('hidden'); });
+    if ($('rank-tabs')) {
+      $('rank-tabs').addEventListener('click', function (e) {
+        var b = e.target.closest ? e.target.closest('[data-rank]') : null;
+        if (!b) return;
+        rankKind = b.getAttribute('data-rank');
+        Array.prototype.forEach.call($('rank-tabs').children, function (x) { x.classList.toggle('active', x === b); });
+        loadRank();
+      });
+    }
+    if ($('shop-cats')) {
+      $('shop-cats').addEventListener('click', function (e) {
+        var b = e.target.closest ? e.target.closest('[data-cat]') : null;
+        if (!b) return;
+        shopCache.cat = b.getAttribute('data-cat') || '';
+        renderShop();
+      });
+    }
+    if ($('shop-list')) {
+      $('shop-list').addEventListener('click', function (e) {
+        var b = e.target.closest ? e.target.closest('[data-id]') : null;
+        if (!b) return;
+        buyShop(b.getAttribute('data-id'));
+      });
+    }
     $('btn-login').addEventListener('click', doLogin);
     bindTerms();
     if ($('btn-diag')) $('btn-diag').addEventListener('click', diagServer);
