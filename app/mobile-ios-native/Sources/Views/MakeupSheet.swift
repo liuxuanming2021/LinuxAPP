@@ -61,12 +61,17 @@ struct MakeupSheet: View {
                 }
             }
 
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 7), spacing: 6) {
-                ForEach(Array(0..<max(0, firstWeekday)), id: \.self) { _ in
-                    Color.clear.frame(height: 38)
-                }
-                ForEach(days.indices, id: \.self) { i in
-                    cell(days[i])
+            VStack(spacing: 6) {
+                ForEach(Array(gridRows.enumerated()), id: \.offset) { row in
+                    HStack(spacing: 6) {
+                        ForEach(Array(row.element.enumerated()), id: \.offset) { item in
+                            if let day = item.element {
+                                cell(day)
+                            } else {
+                                Color.clear.frame(maxWidth: .infinity).frame(height: 38)
+                            }
+                        }
+                    }
                 }
             }
 
@@ -104,6 +109,23 @@ struct MakeupSheet: View {
             }
             load()
         }
+    }
+
+    /// iOS 13 没有 LazyVGrid，这里自己按 7 列切行。
+    private var gridRows: [[[String: Any]?]] {
+        var cells: [[String: Any]?] = []
+        if firstWeekday > 0 { for _ in 0..<firstWeekday { cells.append(nil) } }
+        for d in days { cells.append(d) }
+        var rows: [[[String: Any]?]] = []
+        var i = 0
+        while i < cells.count {
+            let end = min(i + 7, cells.count)
+            var row = Array(cells[i..<end])
+            while row.count < 7 { row.append(nil) }
+            rows.append(row)
+            i = end
+        }
+        return rows
     }
 
     private var hint: String {
