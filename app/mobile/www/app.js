@@ -783,7 +783,7 @@
   function paintAdminLabel() {
     var el = $('set-admin');
     if (!el) return;
-    if (!state.canManage) { el.textContent = '无'; return; }
+    if (!state.canManage) { el.textContent = '普通玩家'; return; }
     el.textContent = state.moderatorOnly ? '有（协管）' : '有';
   }
 
