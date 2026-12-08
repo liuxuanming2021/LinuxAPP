@@ -12,6 +12,7 @@ struct MoreView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 14) {
+                if store.canManage { manage }
                 account
                 display
                 theme
@@ -25,6 +26,30 @@ struct MoreView: View {
             .padding(.top, 6)
         }
         .onAppear { store.loadHealth() }
+    }
+
+    private var manage: some View {
+        NavigationLink(destination: AdminView()) {
+            HStack(spacing: 12) {
+                Image(systemName: "hammer.fill")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundColor(accent)
+                    .frame(width: 38, height: 38)
+                    .background(accent.opacity(0.14))
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("服务器管理").font(.system(size: 15, weight: .semibold)).foregroundColor(DS.text)
+                    Text("在线玩家、举报、惩罚、假人、命令").font(.system(size: 12)).foregroundColor(DS.muted)
+                }
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .semibold)).foregroundColor(DS.muted)
+            }
+            .padding(14)
+            .background(DS.card)
+            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        }
+        .buttonStyle(PlainButtonStyle())
     }
 
     private var account: some View {
