@@ -34,6 +34,14 @@ struct TitlesView: View {
         .padding(.top, 4)
     }
 
+    private func activeSub() -> String {
+        let base = store.activeTitle.isEmpty ? "在下面挑一个戴上" : "当前佩戴中"
+        if let t = store.titles.first(where: { $0.b("active") }), !t.s("remaining").isEmpty {
+            return base + " · 剩 " + t.s("remaining")
+        }
+        return base
+    }
+
     private func activeName() -> String {
         if let t = store.titles.first(where: { $0.b("active") }) {
             return Fmt.plain(t.s("display", t.s("id")))
@@ -46,7 +54,7 @@ struct TitlesView: View {
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(activeName()).font(.system(size: 18, weight: .semibold))
-                    Text(store.activeTitle.isEmpty ? "在下面挑一个戴上" : "当前佩戴中")
+                    Text(activeSub())
                         .font(.system(size: 12)).foregroundColor(DS.muted)
                 }
                 Spacer()
@@ -93,6 +101,11 @@ struct TitlesView: View {
                     .foregroundColor(unlocked || active ? DS.text : DS.text2)
                 Text(condText(t))
                     .font(.system(size: 12)).foregroundColor(DS.muted)
+                if unlocked && !t.s("remaining").isEmpty {
+                    Text("⏳ 剩 \(t.s("remaining"))")
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundColor(Color.orange)
+                }
                 if !unlocked && t.d("progress") > 0 && t.d("conditionValue") > 0 {
                     let pct = min(1.0, t.d("progress") / max(1, t.d("conditionValue")))
                     ProgressBar(pct: pct, accent: accent)
