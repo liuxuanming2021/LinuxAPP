@@ -184,7 +184,7 @@ struct MeView: View {
                 Button { showMakeup = true } label: {
                     Text("补签")
                         .font(.system(size: 14, weight: .semibold))
-                        .padding(.horizontal, 14).padding(.vertical, 9)
+                        .frame(width: 78, height: 38)
                         .background(DS.chip)
                         .foregroundColor(DS.text)
                         .clipShape(Capsule())
@@ -192,7 +192,7 @@ struct MeView: View {
                 Button { store.signIn() } label: {
                     Text(store.signedToday ? "已签到" : "签到")
                         .font(.system(size: 14, weight: .semibold))
-                        .padding(.horizontal, 18).padding(.vertical, 9)
+                        .frame(width: 78, height: 38)
                         .background(store.signedToday ? DS.chip : accent)
                         .foregroundColor(store.signedToday ? DS.muted : .white)
                         .clipShape(Capsule())
