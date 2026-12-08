@@ -5,6 +5,7 @@ struct MeView: View {
     @State private var reportTarget = ""
     @State private var showServers = false
     @State private var reportReason = ""
+    @State private var showMakeup = false
 
     private var accent: Color { store.accent.color }
 
@@ -16,6 +17,7 @@ struct MeView: View {
                 stats
                 expCard
                 checkInCard
+                buffCard
                 reportCard
                 Spacer().frame(height: 90)
             }
@@ -26,6 +28,9 @@ struct MeView: View {
             Task { await store.loadMe() }
             Task { await store.loadCheckIn() }
             store.loadMyReports()
+        }
+        .sheet(isPresented: $showMakeup) {
+            MakeupSheet().environmentObject(store)
         }
     }
 
@@ -188,6 +193,35 @@ struct MeView: View {
         .padding(14)
         .background(DS.card)
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+    }
+
+    private var buffCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                buffPill(store.buffAuto, store.buffAuto ? "自动签到 · 剩 \(store.buffAutoLeft)" : "自动签到 未开通")
+                buffPill(store.buffDouble, store.buffDouble ? "双倍奖励 · 剩 \(store.buffDoubleLeft)" : "双倍奖励 未开通")
+            }
+            Text("补签卡和权益卡可以在服务器里的点卷商店「签到卡」分类买，抽奖也有机会抽到。")
+                .font(.system(size: 11.5)).foregroundColor(DS.muted)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(DS.card)
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(DS.cardLine, lineWidth: 1)
+        )
+        .contentShape(Rectangle())
+        .onTapGesture { showMakeup = true }
+    }
+
+    private func buffPill(_ on: Bool, _ text: String) -> some View {
+        Text((on ? "✅ " : "⚪ ") + text)
+            .font(.system(size: 11.5, weight: .semibold))
+            .foregroundColor(on ? accent : DS.muted)
+            .padding(.horizontal, 10).padding(.vertical, 6)
+            .background(on ? accent.opacity(0.14) : DS.chip)
+            .clipShape(Capsule())
     }
 
     private var reportCard: some View {
