@@ -56,7 +56,7 @@ struct LoginView: View {
                                 .foregroundColor(DS.text2)
                             // 部署目标是 iOS 13，Link 要 14+，这里用 UIApplication.open 保证老系统也能跳
                             Button {
-                                if let url = URL(string: "https://linux.nalxer.top/terms.html") {
+                                if let url = URL(string: "https://nalxer.top/terms.html") {
                                     UIApplication.shared.open(url)
                                 }
                             } label: {

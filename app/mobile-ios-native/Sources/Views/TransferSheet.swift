@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 转账：金币走 NalxerECO 的 pay，点券走 PointsHook
+/// 转账：金币走 LinuxECO 的 pay，点券走 PointsHook
 struct TransferSheet: View {
     @EnvironmentObject var store: AppState
     @Environment(\.presentationMode) private var mode

@@ -4,7 +4,7 @@
 
   var DEFAULT_SERVER = 'https://api.nalxer.top:49283';
 
-  var TERMS_URL = 'https://linux.nalxer.top/terms.html';
+  var TERMS_URL = 'https://nalxer.top/terms.html';
 
   var LS = {
     server: 'nalxer.server',
@@ -2097,7 +2097,7 @@
     }).catch(function (e) { toast(e.message); });
   }
 
-  // ── 转账（走服务端的 NalxerECO 接口）─────────────────
+  // ── 转账（走服务端的 LinuxECO 接口）─────────────────
 
   function openTransfer() {
     if (typeof syncSegs === "function") setTimeout(function () { syncSegs(true); }, 30);
@@ -2109,7 +2109,7 @@
     api('/api/transfer').then(function (r) {
       var d = r.data || {};
       if (!d.available) {
-        $('transfer-balance').textContent = '服务器没接上 NalxerECO，暂时不能转账';
+        $('transfer-balance').textContent = '服务器没接上经济插件，暂时不能转账';
         return;
       }
       state.transferBalance = d;

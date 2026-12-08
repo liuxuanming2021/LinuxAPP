@@ -1,4 +1,4 @@
-name: Build Nalxer App
+name: Build Linalux App
 
 # 手动触发，或者 app/mobile、app/mobile-ios12、本工作流文件有改动时自动跑
 on:
@@ -53,7 +53,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Nalxer-android-apk
+          name: Linalux-android-apk
           path: out/*.apk
           if-no-files-found: error
 
@@ -62,7 +62,7 @@ jobs:
     name: iOS 12 未签名 ipa
     runs-on: macos-15-intel
     env:
-      VERSION: '26.13.74'
+      VERSION: '26.13.75'
     steps:
       - uses: actions/checkout@v4
 
@@ -111,21 +111,21 @@ jobs:
           /usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$APP/Info.plist" || true
           mkdir -p payload12/Payload
           cp -R "$APP" payload12/Payload/
-          cd payload12 && zip -qry "$GITHUB_WORKSPACE/Nalxer-$VERSION-ios12-unsigned.ipa" Payload
-          cd .. && unzip -l "$GITHUB_WORKSPACE/Nalxer-$VERSION-ios12-unsigned.ipa" | head -20
+          cd payload12 && zip -qry "$GITHUB_WORKSPACE/Linalux-$VERSION-ios12-unsigned.ipa" Payload
+          cd .. && unzip -l "$GITHUB_WORKSPACE/Linalux-$VERSION-ios12-unsigned.ipa" | head -20
 
       - name: 再出一份 ad-hoc 签名包（iOS 12）
         run: |
           bash .github/scripts/adhoc-sign.sh \
             "app/mobile-ios12/ios/App/build/Build/Products/Release-iphoneos/App.app" \
-            "$GITHUB_WORKSPACE/Nalxer-$VERSION-ios12-adhoc.ipa"
+            "$GITHUB_WORKSPACE/Linalux-$VERSION-ios12-adhoc.ipa"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Nalxer-ios12-ipa
+          name: Linalux-ios12-ipa
           path: |
-            Nalxer-*-ios12-unsigned.ipa
-            Nalxer-*-ios12-adhoc.ipa
+            Linalux-*-ios12-unsigned.ipa
+            Linalux-*-ios12-adhoc.ipa
           if-no-files-found: warn
 
   # 原生 SwiftUI 端（iOS 13+，液态玻璃导航），用 XcodeGen 生成工程再编译

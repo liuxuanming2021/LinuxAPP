@@ -1788,7 +1788,7 @@ public final class Hooks {
                         if ("hasPermission".equals(m)) return Boolean.FALSE;
                         if ("equals".equals(m)) return Boolean.valueOf(proxy == (args == null ? null : args[0]));
                         if ("hashCode".equals(m)) return Integer.valueOf(nm.hashCode());
-                        if ("toString".equals(m)) return "NalxerGhost(" + nm + ")";
+                        if ("toString".equals(m)) return "LinaluxGhost(" + nm + ")";
                         if ("getServer".equals(m)) return Bukkit.getServer();
                         Class<?> rt = method.getReturnType();
                         if (rt == boolean.class) return Boolean.FALSE;

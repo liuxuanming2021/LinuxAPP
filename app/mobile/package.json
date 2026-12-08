@@ -2,7 +2,7 @@
   "name": "nalxer-app",
   "version": "1.0.0",
   "private": true,
-  "description": "Nalxer 服务器数据查看 / 管理 App",
+  "description": "Linalux 服务器数据查看 / 管理 App",
   "scripts": {
     "sync": "cap sync android",
     "build:apk": "cd android && ./gradlew assembleDebug"

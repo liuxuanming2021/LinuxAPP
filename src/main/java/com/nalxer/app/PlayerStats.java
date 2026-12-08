@@ -41,7 +41,7 @@ public final class PlayerStats {
         out.put("name", realName);
         out.put("uuid", id == null ? null : id.toString());
         out.put("online", isOnline);
-        out.put("server", "Nalxer");
+        out.put("server", "Linalux");
         // 玩家身份：xlcore 的服主 / 副服主 / 市长 / 协管（没有 xlcore 就退回 OP）
         out.put("identity", plugin.hooks().identityOf(realName));
         String roleLabel = String.valueOf(plugin.hooks().identityOf(realName).get("label"));

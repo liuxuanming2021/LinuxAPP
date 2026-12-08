@@ -1,7 +1,7 @@
 {
-  "name": "Nalxer",
-  "short_name": "Nalxer",
-  "description": "查看你在 Nalxer 服务器的金币、点券、等级、队伍、头衔；管理员可直接封禁与解封。",
+  "name": "Linalux",
+  "short_name": "Linalux",
+  "description": "查看你在 Linalux 服务器的金币、点券、等级、队伍、头衔；管理员可直接封禁与解封。",
   "lang": "zh-CN",
   "start_url": "./index.html",
   "scope": "./",
