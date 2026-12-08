@@ -38,7 +38,7 @@ struct MakeupSheet: View {
             HStack {
                 Button { shift(-1) } label: {
                     Text("‹ 上个月").font(.system(size: 13, weight: .semibold))
-                        .padding(.horizontal, 10).padding(.vertical, 7)
+                        .frame(width: 92, height: 34)
                         .background(DS.chip).clipShape(Capsule())
                 }
                 .buttonStyle(PlainButtonStyle())
@@ -47,7 +47,7 @@ struct MakeupSheet: View {
                 Spacer()
                 Button { shift(1) } label: {
                     Text("下个月 ›").font(.system(size: 13, weight: .semibold))
-                        .padding(.horizontal, 10).padding(.vertical, 7)
+                        .frame(width: 92, height: 34)
                         .background(DS.chip).clipShape(Capsule())
                 }
                 .buttonStyle(PlainButtonStyle())
