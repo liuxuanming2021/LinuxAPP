@@ -145,10 +145,12 @@
             <div class="checkin-num">连续 <b id="ck-streak">0</b> 天 · 累计 <b id="ck-total">0</b> 天</div>
             <div class="hint" id="ck-hint">每天 0 点重置，随机 5000 金币或 1-5 点券</div>
           </div>
-          <button id="btn-checkin" class="btn btn-primary btn-mini">签到</button>
+          <div class="checkin-actions">
+            <button id="btn-makeup" class="btn btn-mini">补签</button>
+            <button id="btn-checkin" class="btn btn-primary btn-mini">签到</button>
+          </div>
         </div>
         <div class="buffs-row" id="ck-buffs"></div>
-        <button id="btn-makeup" class="btn btn-mini btn-block" style="margin-top:10px">补签 · 用补签卡</button>
       </div>
 
       <div class="card" id="me-live-card">
@@ -243,6 +245,21 @@
         <div class="card-title"><h2>我的头衔</h2><span class="side" id="title-count">—</span></div>
         <div id="title-list"></div>
       </div>
+    </section>
+
+
+    <!-- 线上商店 -->
+    <section id="page-shop" class="page hidden">
+      <div class="card shop-head">
+        <div class="shop-bal">
+          <div class="bal"><span>金币</span><b id="shop-coins">—</b></div>
+          <div class="bal"><span>点卷</span><b id="shop-points">—</b></div>
+        </div>
+        <button id="btn-shop-rank" class="icon-btn" title="排行榜" aria-label="排行榜">🏆</button>
+      </div>
+      <div class="shop-cats" id="shop-cats"></div>
+      <div id="shop-list"></div>
+      <p class="hint" style="margin:14px 4px 0">买东西直接从点卷 / 金币扣，失败会自动退回。买完立刻生效，不用重启服务器。</p>
     </section>
 
     <!-- 更多：在线玩家 / 管理 / 设置 -->
@@ -447,6 +464,16 @@
         </button>
       </div>
 
+      <div class="card hidden" id="more-admin-entry">
+        <button class="set-row" id="btn-open-admin" style="border-bottom:0">
+          <div>
+            <div style="font-weight:600">服务器管理</div>
+            <div class="hint">在线玩家、举报、惩罚、假人、命令</div>
+          </div>
+          <span class="chev">›</span>
+        </button>
+      </div>
+
       <div class="card hidden" id="admin-panel-card">
         <div class="card-title"><h2>管理</h2><span class="side" style="color:var(--green)">有权限</span></div>
         <div class="switch-row" id="su-switch-row" style="display:none">
@@ -488,7 +515,7 @@
         <div class="card-title"><h2>关于软件</h2></div>
         <div class="kv">
           <span>软件名称</span><b>LinuxAPP</b>
-          <span>版本</span><b>26.13.76 正式版</b>
+          <span>版本</span><b>26.13.77 正式版</b>
           <span>作者</span><b>Linux582021</b>
           <span>官网</span><b>linux.nalxer.top</b>
           <span>配套服务端</span><b id="set-server-ver">LinuxAPP —</b>
@@ -499,7 +526,7 @@
       <button id="btn-logout" class="btn btn-block" style="margin-bottom:8px">退出登录</button>
 
       <div class="about-foot">
-        <span>Linalux 26.13.76</span>
+        <span>Linalux 26.13.77</span>
         <span class="dot">·</span>
         <span>作者 Linux582021</span>
       </div>
@@ -516,12 +543,24 @@
   <nav class="tabs">
     <button class="tab active" data-page="me"><span class="ico">👤</span><span>我的</span></button>
     <button class="tab" data-page="chat"><span class="ico">💬</span><span>社交</span><span id="chat-dot" class="badge-dot hidden"></span></button>
+    <button class="tab" data-page="shop"><span class="ico">🛍</span><span>线上商店</span></button>
     <button class="tab" data-page="title"><span class="ico">🏷</span><span>头衔</span></button>
-    <button class="tab hidden" id="tab-admin" data-page="admin"><span class="ico">🛠</span><span>管理</span></button>
     <button class="tab" data-page="more"><span class="ico">⋯</span><span>更多</span></button>
   </nav>
 </div>
 
+
+<div id="rank-modal" class="modal hidden">
+  <div class="modal-card" style="max-width:460px">
+    <div class="modal-head"><h2>排行榜</h2><button class="icon-btn" id="btn-rank-close">✕</button></div>
+    <div class="seg" id="rank-tabs" style="margin:12px 0">
+      <button class="seg-btn active" data-rank="coins">金币</button>
+      <button class="seg-btn" data-rank="points">点卷</button>
+      <button class="seg-btn" data-rank="level">等级</button>
+    </div>
+    <div id="rank-list"><p class="empty">加载中…</p></div>
+  </div>
+</div>
 
 <!-- 主题：风格 + 颜色 -->
 <div id="theme-modal" class="modal hidden">
