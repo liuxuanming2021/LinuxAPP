@@ -49,6 +49,18 @@ struct RootView: View {
                     .tag(1)
 
                     NavigationView {
+                        ShopView()
+                            .id("top-\(scrollKey)")
+                            .navigationBarTitle(Text("线上商店"), displayMode: .inline)
+                    }
+                    .navigationViewStyle(StackNavigationViewStyle())
+                    .tabItem {
+                        Image(systemName: "cart.fill")
+                        Text("商店")
+                    }
+                    .tag(2)
+
+                    NavigationView {
                         TitlesView()
                             .id("top-\(scrollKey)")
                             .navigationBarTitle(Text("头衔"), displayMode: .inline)
@@ -59,40 +71,7 @@ struct RootView: View {
                         Image(systemName: "rosette")
                         Text("头衔")
                     }
-                    .tag(2)
-
-                    if store.canManage {
-                        NavigationView {
-                            AdminView()
-                            .id("top-\(scrollKey)")
-                                .navigationBarTitle(Text("服务器管理"), displayMode: .inline)
-                                .navigationBarItems(trailing: refreshButton)
-                        }
-                        .navigationViewStyle(StackNavigationViewStyle())
-                        .tabItem {
-                            Image(systemName: "hammer.fill")
-                            Text("管理")
-                        }
-                        .tag(3)
-                    }
-
-                    NavigationView {
-                        StockView()
-                            .id("top-\(scrollKey)")
-                    }
-                    .navigationViewStyle(StackNavigationViewStyle())
-                    .tabItem {
-                        Image(systemName: "chart.bar.fill")
-                        Text("股市")
-                    }
-                    .tag(5)
-
-                    RanksView()
-                        .tabItem {
-                            Image(systemName: "list.number")
-                            Text("排行榜")
-                        }
-                        .tag(6)
+                    .tag(3)
 
                     NavigationView {
                         MoreView()
@@ -103,7 +82,7 @@ struct RootView: View {
                     .navigationViewStyle(StackNavigationViewStyle())
                     .tabItem {
                         Image(systemName: "ellipsis")
-                        Text("设置")
+                        Text("更多")
                     }
                     .tag(4)
                 }
@@ -167,12 +146,10 @@ struct RootView: View {
         case 1:
             store.loadTeam()
             Task { await store.loadChat() }
-        case 2:
+        case 3:
             store.loadTitles()
         case 4:
             store.loadHealth()
-        case 6:
-            store.loadRank(store.rankType)
         default:
             break
         }
@@ -197,13 +174,8 @@ struct RootView: View {
         case 1:
             Task { await store.loadChat() }
             store.loadTeam()
-        case 2:
-            store.loadTitles()
         case 3:
-            Task { await store.loadOnline() }
-            store.loadStaff()
-        case 6:
-            store.loadRank(store.rankType)
+            store.loadTitles()
         default:
             store.loadMeSoon()
         }
