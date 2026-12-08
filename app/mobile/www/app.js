@@ -1636,6 +1636,33 @@
   // ── 签到权益 + 补签 ─────────────────────────────────
   var mkState = { year: 0, month: 0, selected: '', days: [], cost: 1 };
 
+  /** 秒 → 「29 天 6 小时」这种给人看的剩余时间（老服务端只给秒数时兜底） */
+  function secText(sec) {
+    sec = Number(sec) || 0;
+    if (sec <= 0) return '';
+    var mins = Math.floor(sec / 60);
+    var days = Math.floor(mins / 1440);
+    var hours = Math.floor((mins % 1440) / 60);
+    if (days > 0) return days + ' 天' + (hours > 0 ? ' ' + hours + ' 小时' : '');
+    if (hours > 0) {
+      var m = mins % 60;
+      return hours + ' 小时' + (m > 0 ? ' ' + m + ' 分钟' : '');
+    }
+    return Math.max(1, mins) + ' 分钟';
+  }
+
+  /** 权益剩余时间：优先用服务端算好的 auto_left_text / double_left_text */
+  function buffLeft(buffs, info, kind) {
+    var srcs = [buffs || {}, info || {}];
+    for (var i = 0; i < srcs.length; i++) {
+      var t = srcs[i][kind + '_left_text'];
+      if (t) return String(t);
+      var sec = srcs[i][kind + '_left'];
+      if (sec !== undefined && sec !== null && Number(sec) > 0) return secText(sec);
+    }
+    return '';
+  }
+
   function renderBuffs(buffs, info) {
     var box = $('ck-buffs');
     if (!box) return;
@@ -1643,8 +1670,8 @@
     info = info || {};
     var auto = buffs.auto !== undefined ? buffs.auto : info.auto;
     var dbl = buffs.double !== undefined ? buffs.double : info.double;
-    var autoLeft = buffs.auto_left !== undefined ? buffs.auto_left : info.auto_left;
-    var dblLeft = buffs.double_left !== undefined ? buffs.double_left : info.double_left;
+    var autoLeft = buffLeft(buffs, info, 'auto');
+    var dblLeft = buffLeft(buffs, info, 'double');
     function pill(on, label, left) {
       return '<span class="buff-pill ' + (on ? 'on' : 'off') + '">' +
         (on ? '✅ ' : '⚪ ') + label +
