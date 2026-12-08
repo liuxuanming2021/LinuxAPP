@@ -1,10 +1,13 @@
 import SwiftUI
+import UIKit
 
 struct LoginView: View {
     @EnvironmentObject var store: AppState
     @State private var name = ""
     @State private var password = ""
     @State private var diag = ""
+    /// 是否已勾选《用户协议》：未勾选不允许点登录
+    @State private var agreed = false
 
     var body: some View {
         ZStack {
@@ -36,7 +39,41 @@ struct LoginView: View {
                         LabeledField(title: "密码", text: $password, placeholder: "进游戏用的那个密码", secure: true)
                     }
 
+                    // 用户协议：必须勾选，点文字用系统浏览器打开官网协议页
+                    HStack(alignment: .top, spacing: 8) {
+                        Button {
+                            agreed.toggle()
+                        } label: {
+                            Image(systemName: agreed ? "checkmark.square.fill" : "square")
+                                .font(.system(size: 19))
+                                .foregroundColor(agreed ? store.accent.color : DS.muted)
+                        }
+                        .buttonStyle(.plain)
+
+                        HStack(spacing: 2) {
+                            Text("我已阅读并同意")
+                                .font(.system(size: 13))
+                                .foregroundColor(DS.text2)
+                            // 部署目标是 iOS 13，Link 要 14+，这里用 UIApplication.open 保证老系统也能跳
+                            Button {
+                                if let url = URL(string: "https://linux.nalxer.top/terms.html") {
+                                    UIApplication.shared.open(url)
+                                }
+                            } label: {
+                                Text("《用户协议》")
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundColor(store.accent.color)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .padding(.top, 1)
+
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 2)
+
                     Button {
+                        guard agreed else { return }
                         Task { store.login(name: name, password: password) { _ in } }
                     } label: {
                         Text(store.busy ? "登录中…" : "登录")
@@ -47,6 +84,8 @@ struct LoginView: View {
                             .foregroundColor(.white)
                             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                     }
+                    .disabled(!agreed || store.busy)
+                    .opacity(agreed ? 1.0 : 0.55)
 
                     Button {
                         Task { await testConnection() }

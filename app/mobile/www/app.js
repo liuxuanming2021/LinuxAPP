@@ -4,6 +4,8 @@
 
   var DEFAULT_SERVER = 'https://api.nalxer.top:49283';
 
+  var TERMS_URL = 'https://linux.nalxer.top/terms.html';
+
   var LS = {
     server: 'nalxer.server',
     token: 'nalxer.token',
@@ -575,9 +577,65 @@
       });
   }
 
+  // ── 用户协议（登录前必须勾选） ─────────────────────
+  function agreedTerms() {
+    var box = $('f-agree');
+    return !!(box && box.checked);
+  }
+
+  function syncTermsGate() {
+    var btn = $('btn-login');
+    if (!btn) return;
+    // 登录中不抢按钮状态：doLogin 自己会临时禁用
+    if (btn.textContent === '登录中…') return;
+    btn.disabled = !agreedTerms();
+  }
+
+  function openTerms() {
+    var modal = $('terms-modal');
+    var frame = $('terms-frame');
+    if (!modal) return;
+    if (frame && frame.getAttribute('src') === 'about:blank') {
+      frame.setAttribute('src', TERMS_URL);
+    }
+    modal.classList.remove('hidden');
+  }
+
+  function closeTerms() {
+    var modal = $('terms-modal');
+    if (modal) modal.classList.add('hidden');
+  }
+
+  function bindTerms() {
+    var box = $('f-agree');
+    if (box) {
+      box.addEventListener('change', syncTermsGate);
+      syncTermsGate();
+    }
+    if ($('link-terms')) {
+      $('link-terms').addEventListener('click', function (e) {
+        e.preventDefault();
+        openTerms();
+      });
+    }
+    if ($('btn-terms-close')) $('btn-terms-close').addEventListener('click', closeTerms);
+    if ($('terms-open')) {
+      $('terms-open').addEventListener('click', function (e) {
+        // 能开系统浏览器就交给系统，开不了就留在弹层里看
+        var w = window.open(TERMS_URL, '_blank');
+        if (w) e.preventDefault();
+      });
+    }
+  }
+
   function doLogin() {
     var btn = $('btn-login');
     var err = $('login-err');
+    if (!agreedTerms()) {
+      err.textContent = '请先阅读并勾选《用户协议》';
+      err.classList.remove('hidden');
+      return;
+    }
     err.classList.add('hidden');
     state.server = normServer($('f-server').value);
     var name = $('f-name').value.trim();
@@ -614,8 +672,8 @@
       err.textContent = e.message;
       err.classList.remove('hidden');
     }).then(function () {
-      btn.disabled = false;
       btn.textContent = '登录';
+      btn.disabled = !agreedTerms();
     });
   }
 
@@ -2879,6 +2937,7 @@
 
   function bind() {
     $('btn-login').addEventListener('click', doLogin);
+    bindTerms();
     if ($('btn-diag')) $('btn-diag').addEventListener('click', diagServer);
     $('f-pass').addEventListener('keydown', function (e) { if (e.key === 'Enter') doLogin(); });
     $('btn-refresh').addEventListener('click', function () {
