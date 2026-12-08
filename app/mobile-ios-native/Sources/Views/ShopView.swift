@@ -153,7 +153,8 @@ struct ShopView: View {
                 Button { buy(it.s("id")) } label: {
                     Text(busy ? "…" : price(it))
                         .font(.system(size: 13, weight: .semibold))
-                        .padding(.horizontal, 14).padding(.vertical, 9)
+                        .lineLimit(1)
+                        .frame(width: 104, height: 38)
                         .background(canBuy ? accent : DS.chip)
                         .foregroundColor(canBuy ? .white : DS.muted)
                         .clipShape(Capsule())
