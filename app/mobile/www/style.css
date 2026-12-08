@@ -318,6 +318,7 @@ html.no-flex-gap #page-chat { padding-bottom: calc(var(--tab-h) + var(--safe-b) 
 .tag.ok { background: rgba(61, 220, 151, 0.16); color: var(--green); }
 .tag.off { background: var(--chip); color: var(--muted); }
 .tag.on { background: var(--accent-soft); color: var(--accent); }
+.tag.warn { background: rgba(255, 176, 32, 0.16); color: #d99100; }
 
 /* ── 命令 ────────────────────────────────────────── */
 .seg { display: flex; flex-wrap: wrap; gap: 7px; }
@@ -1497,3 +1498,30 @@ body[data-skin="miuix"] #f-team-name {
   font-size: 12.5px;
 }
 .terms-foot a { color: var(--accent); text-decoration: none; }
+
+.buffs-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.buff-pill {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 6px 10px; border-radius: 999px;
+  background: var(--bg-soft); border: 1px solid var(--card-b);
+  font-size: 12.5px; font-weight: 600;
+}
+.buff-pill.on { border-color: var(--accent); color: var(--accent); }
+.buff-pill.off { opacity: 0.6; }
+.mk-sheet { height: auto; max-height: 88dvh; }
+.mk-body { padding: 12px 14px calc(16px + var(--safe-b)); display: flex; flex-direction: column; gap: 10px; overflow: auto; }
+.mk-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 14.5px; }
+.mk-week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; font-size: 11.5px; opacity: 0.6; text-align: center; }
+.mk-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+.mk-cell {
+  aspect-ratio: 1 / 1; display: flex; align-items: center; justify-content: center;
+  border-radius: 10px; border: 1px solid var(--card-b); background: var(--bg-soft);
+  font-size: 13px; font-weight: 600; color: var(--text);
+}
+.mk-cell.empty { border: 0; background: transparent; }
+.mk-cell.signed { border-color: #3aa76d; color: #3aa76d; }
+.mk-cell.today { border-color: var(--accent); }
+.mk-cell.missed { border-style: dashed; opacity: 0.85; }
+.mk-cell.missed.selectable { cursor: pointer; }
+.mk-cell.missed.selected { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+.mk-cell.disabled { opacity: 0.35; }
