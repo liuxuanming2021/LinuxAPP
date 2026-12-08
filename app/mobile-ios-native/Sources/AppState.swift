@@ -389,8 +389,8 @@ final class AppState: ObservableObject {
             let streak = (info["streak"] as? Int) ?? 0
             let auto = (buffs["auto"] as? Bool) ?? ((info["auto"] as? Bool) ?? false)
             let dbl = (buffs["double"] as? Bool) ?? ((info["double"] as? Bool) ?? false)
-            let autoLeft = (buffs["auto_left"] as? String) ?? ((info["auto_left"] as? String) ?? "")
-            let dblLeft = (buffs["double_left"] as? String) ?? ((info["double_left"] as? String) ?? "")
+            let autoLeft = AppState.buffLeft(buffs, info, "auto")
+            let dblLeft = AppState.buffLeft(buffs, info, "double")
             self.onMain {
                 self.signedToday = claimed
                 self.signStreak = streak
@@ -401,6 +401,33 @@ final class AppState: ObservableObject {
                 self.buffDoubleLeft = dblLeft
             }
         } catch { /* 静默：签到信息拉不到不影响主页面 */ }
+    }
+
+    /// 权益剩余时间：优先用服务端给的现成文案（如「29 天 6 小时」），
+    /// 没有文案就把秒数自己换算一遍 —— 老服务端只返回秒数。
+    static func buffLeft(_ buffs: [String: Any], _ info: [String: Any], _ kind: String) -> String {
+        for src in [buffs, info] {
+            if let t = src[kind + "_left_text"] as? String, !t.isEmpty { return t }
+            if let n = src[kind + "_left"] as? NSNumber, n.doubleValue > 0 {
+                return secText(n.doubleValue)
+            }
+            if let n = src[kind + "_left"] as? Double, n > 0 {
+                return secText(n)
+            }
+        }
+        return ""
+    }
+
+    static func secText(_ sec: Double) -> String {
+        let mins = Int(sec) / 60
+        let days = mins / (60 * 24)
+        let hours = (mins % (60 * 24)) / 60
+        if days > 0 { return hours > 0 ? "\(days) 天 \(hours) 小时" : "\(days) 天" }
+        if hours > 0 {
+            let m = mins % 60
+            return m > 0 ? "\(hours) 小时 \(m) 分钟" : "\(hours) 小时"
+        }
+        return "\(max(1, mins)) 分钟"
     }
 
     func signIn() {
