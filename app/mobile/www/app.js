@@ -1519,7 +1519,102 @@
         btn.textContent = '签到';
         $('ck-hint').textContent = '每天 0 点重置，随机 5000 金币或 1-5 点券';
       }
+      renderBuffs(d.buffs, info);
     }).catch(function () {});
+  }
+
+  // ── 签到权益 + 补签 ─────────────────────────────────
+  var mkState = { year: 0, month: 0, selected: '', days: [], cost: 1 };
+
+  function renderBuffs(buffs, info) {
+    var box = $('ck-buffs');
+    if (!box) return;
+    buffs = buffs || {};
+    info = info || {};
+    var auto = buffs.auto !== undefined ? buffs.auto : info.auto;
+    var dbl = buffs.double !== undefined ? buffs.double : info.double;
+    var autoLeft = buffs.auto_left !== undefined ? buffs.auto_left : info.auto_left;
+    var dblLeft = buffs.double_left !== undefined ? buffs.double_left : info.double_left;
+    function pill(on, label, left) {
+      return '<span class="buff-pill ' + (on ? 'on' : 'off') + '">' +
+        (on ? '✅ ' : '⚪ ') + label +
+        (on && left ? ' · 剩 ' + left : '') + '</span>';
+    }
+    box.innerHTML = pill(auto, '自动签到', autoLeft) + pill(dbl, '双倍奖励', dblLeft);
+  }
+
+  function openMakeup() {
+    var d = new Date();
+    mkState.year = d.getFullYear();
+    mkState.month = d.getMonth() + 1;
+    mkState.selected = '';
+    $('mk-modal').classList.remove('hidden');
+    loadCalendar();
+  }
+
+  function loadCalendar() {
+    $('mk-title').textContent = mkState.year + ' 年 ' + mkState.month + ' 月';
+    api('/api/signin/calendar?year=' + mkState.year + '&month=' + mkState.month).then(function (r) {
+      var d = r.data || {};
+      if (!d.ok) {
+        toast(d.message || '签到插件没接上');
+        $('mk-grid').innerHTML = '';
+        return;
+      }
+      var data = d.data || {};
+      mkState.days = data.days || [];
+      mkState.cost = data.makeup_cost || 1;
+      mkState.selected = '';
+      var cells = [];
+      for (var i = 0; i < (data.first_weekday || 0); i++) {
+        cells.push('<span class="mk-cell empty"></span>');
+      }
+      mkState.days.forEach(function (day) {
+        var cls = 'mk-cell';
+        if (day.state === 'signed') cls += ' signed';
+        else if (day.state === 'today') cls += ' today';
+        else if (day.state === 'missed') cls += ' missed' + (day.makeup_enabled ? ' selectable' : ' disabled');
+        else cls += ' disabled';
+        cells.push('<span class="' + cls + '" data-date="' + (day.date || '') + '" data-pick="' +
+          (day.state === 'missed' && day.makeup_enabled ? '1' : '0') + '">' + day.day + '</span>');
+      });
+      $('mk-grid').innerHTML = cells.join('');
+      $('mk-hint').textContent = '选一天补签，每次扣 ' + mkState.cost + ' 张补签卡（当前 ' +
+        (data.cards || 0) + ' 张，最长补 ' + (data.makeup_max_days || 0) + ' 天内的）';
+      $('btn-mk-do').disabled = true;
+      $('btn-mk-do').textContent = '选中日期后补签';
+    }).catch(function (e) { toast(e.message); });
+  }
+
+  function pickCell(el) {
+    if (!el || el.getAttribute('data-pick') !== '1') return;
+    var cells = $('mk-grid').querySelectorAll('.mk-cell.selected');
+    for (var i = 0; i < cells.length; i++) cells[i].classList.remove('selected');
+    el.classList.add('selected');
+    mkState.selected = el.getAttribute('data-date') || '';
+    var btn = $('btn-mk-do');
+    btn.disabled = !mkState.selected;
+    btn.textContent = mkState.selected ? ('补签 ' + mkState.selected) : '选中日期后补签';
+  }
+
+  function doMakeup() {
+    if (!mkState.selected) return;
+    var btn = $('btn-mk-do');
+    btn.disabled = true;
+    btn.textContent = '补签中…';
+    api('/api/signin/makeup', { body: { date: mkState.selected } }).then(function (r) {
+      var d = r.data || {};
+      toast(d.message || (d.ok ? '补签成功' : '补签失败'));
+      if (d.ok) {
+        loadCheckin();
+        loadMe();
+      }
+      loadCalendar();
+    }).catch(function (e) {
+      toast(e.message);
+      btn.disabled = false;
+      btn.textContent = '选中日期后补签';
+    });
   }
 
   function doCheckin() {
@@ -2341,7 +2436,8 @@
 
     if (active || activeTitle) {
       $('title-active').textContent = active ? active.display : plain(activeTitle);
-      $('title-active-sub').textContent = active ? (active.prefix || '').replace(/§./g, '') : '';
+      $('title-active-sub').textContent = (active ? (active.prefix || '').replace(/§./g, '') : '') +
+        (active && active.remaining ? ' · 剩 ' + active.remaining : '');
       $('btn-title-off').classList.remove('hidden');
     } else {
       $('title-active').textContent = '还没戴头衔';
@@ -2354,6 +2450,9 @@
     $('title-list').innerHTML = titles.length ? titles.map(function (t) {
       var tag = t.active ? '<span class="tag on">佩戴中</span>'
         : (t.unlocked ? '<span class="tag ok">已解锁</span>' : '<span class="tag">未解锁</span>');
+      if (t.unlocked && t.remaining) {
+        tag += '<span class="tag warn">剩 ' + esc(t.remaining) + '</span>';
+      }
       var btn = t.active ? '' :
         '<button class="btn btn-mini" data-title="' + esc(t.id) + '">' + (t.unlocked ? '戴上' : '查看') + '</button>';
       var prog = '';
@@ -2950,6 +3049,20 @@
     });
 
     $('btn-checkin').addEventListener('click', doCheckin);
+    $('btn-makeup').addEventListener('click', openMakeup);
+    $('btn-mk-close').addEventListener('click', function () { $('mk-modal').classList.add('hidden'); });
+    $('mk-prev').addEventListener('click', function () {
+      mkState.month -= 1;
+      if (mkState.month < 1) { mkState.month = 12; mkState.year -= 1; }
+      loadCalendar();
+    });
+    $('mk-next').addEventListener('click', function () {
+      mkState.month += 1;
+      if (mkState.month > 12) { mkState.month = 1; mkState.year += 1; }
+      loadCalendar();
+    });
+    $('mk-grid').addEventListener('click', function (e) { pickCell(e.target); });
+    $('btn-mk-do').addEventListener('click', doMakeup);
     $('btn-linux').addEventListener('click', openLinux);
     $('btn-linux-close').addEventListener('click', closeLinux);
     $('btn-linux-cfg-save').addEventListener('click', saveLinuxConfig);
