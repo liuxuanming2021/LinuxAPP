@@ -1637,7 +1637,6 @@
   // ── 签到权益 + 补签 ─────────────────────────────────
   var mkState = { year: 0, month: 0, selected: '', days: [], cost: 1 };
 
-  /** 秒 → 「29 天 6 小时」这种给人看的剩余时间（老服务端只给秒数时兜底） */
   /** App 端统一用「1.9 天」这种天格式，保留 1 位小数 */
   function secText(sec) {
     sec = Number(sec) || 0;
@@ -1668,7 +1667,7 @@
     return r.toFixed(1);
   }
 
-  /** 权益剩余时间：优先用服务端算好的 auto_left_text / double_left_text */
+  /** 权益剩余时间：优先用服务端的秒数 auto_left / double_left 自己换算成天 */
   function buffLeft(buffs, info, kind) {
     var srcs = [buffs || {}, info || {}];
     for (var i = 0; i < srcs.length; i++) {
@@ -1812,9 +1811,72 @@
     }).catch(function () {});
   }
 
+  /** 「在线玩家」整页：顶部按钮打开，列表带等级与世界 */
+  function openOnline() {
+    var box = $('online-modal');
+    if (!box) return;
+    box.classList.remove('hidden');
+    var rows = $('online-rows');
+    if (rows) rows.innerHTML = '<p class="empty">加载中…</p>';
+    api('/api/online').then(function (r) {
+      var d = (r && r.data) || r || {};
+      renderOnlineRows(d.players || []);
+    }).catch(function () {
+      var rows2 = $('online-rows');
+      if (rows2) rows2.innerHTML = '<p class="empty">加载失败，稍后再试</p>';
+    });
+  }
+
+  function closeOnline() {
+    var box = $('online-modal');
+    if (box) box.classList.add('hidden');
+  }
+
+  function renderOnlineRows(list) {
+    var badge = $('online-modal-total');
+    if (badge) badge.textContent = list.length;
+    var rows = $('online-rows');
+    if (!rows) return;
+    rows.innerHTML = '';
+    if (!list.length) {
+      rows.innerHTML = '<p class="empty">现在没有玩家在线</p>';
+      return;
+    }
+    list.slice().sort(function (a, b) {
+      return String(a.name || '').toLowerCase() < String(b.name || '').toLowerCase() ? -1 : 1;
+    }).forEach(function (p) {
+      var row = document.createElement('div');
+      row.className = 'online-row';
+      var face = document.createElement('span');
+      face.className = 'online-face';
+      face.textContent = String(p.name || '?').slice(0, 1).toUpperCase();
+      var main = document.createElement('div');
+      main.className = 'online-main';
+      var nm = document.createElement('div');
+      nm.className = 'online-name';
+      nm.textContent = p.name || '?';
+      var meta = document.createElement('div');
+      meta.className = 'online-meta';
+      var bits = [];
+      if (p.level) bits.push('Lv ' + p.level);
+      if (p.world) bits.push(p.world);
+      if (p.ping) bits.push(p.ping + ' ms');
+      meta.textContent = bits.join(' · ') || '在线';
+      main.appendChild(nm);
+      main.appendChild(meta);
+      row.appendChild(face);
+      row.appendChild(main);
+      rows.appendChild(row);
+    });
+  }
+
   function renderOnline(list) {
     var cnt = $('online-count');
     if (cnt) cnt.textContent = list.length + ' 人';
+    var total = $('online-total');
+    if (total) total.textContent = list.length;
+    var side = $('chat-online');
+    if (side) side.textContent = list.length ? '在线 ' + list.length + ' 人' : '没人在线';
     var box = $('online-list');
     if (!box) return;
     box.innerHTML = '';
@@ -3285,6 +3347,9 @@
     });
 
     $('btn-online-toggle').addEventListener('click', toggleOnline);
+    if ($('btn-online-open')) $('btn-online-open').addEventListener('click', openOnline);
+    if ($('btn-online-close')) $('btn-online-close').addEventListener('click', closeOnline);
+    if ($('btn-online-refresh')) $('btn-online-refresh').addEventListener('click', openOnline);
     $('btn-checkin').addEventListener('click', doCheckin);
     $('btn-makeup').addEventListener('click', openMakeup);
     $('btn-mk-close').addEventListener('click', function () { $('mk-modal').classList.add('hidden'); });
