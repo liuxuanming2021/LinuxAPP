@@ -1640,14 +1640,12 @@
   function secText(sec) {
     sec = Number(sec) || 0;
     if (sec <= 0) return '';
+    // 只报一个单位：够一天说天，不足一天说小时，不足一小时说分钟
     var mins = Math.floor(sec / 60);
     var days = Math.floor(mins / 1440);
-    var hours = Math.floor((mins % 1440) / 60);
-    if (days > 0) return days + ' 天' + (hours > 0 ? ' ' + hours + ' 小时' : '');
-    if (hours > 0) {
-      var m = mins % 60;
-      return hours + ' 小时' + (m > 0 ? ' ' + m + ' 分钟' : '');
-    }
+    if (days > 0) return days + ' 天';
+    var hours = Math.floor(mins / 60);
+    if (hours > 0) return hours + ' 小时';
     return Math.max(1, mins) + ' 分钟';
   }
 
