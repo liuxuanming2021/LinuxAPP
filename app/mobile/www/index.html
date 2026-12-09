@@ -182,6 +182,7 @@
       <div class="chat-head" id="chat-head">
         <div class="chat-head-row">
           <h2 id="chat-title">服务器公屏</h2>
+          <button class="btn btn-mini online-open" id="btn-online-open" type="button">在线玩家 <b id="online-total">0</b></button>
           <span class="side" id="chat-online">—</span>
         </div>
         <div class="seg" id="chat-channels">
@@ -197,9 +198,9 @@
         <button class="online-head" id="btn-online-toggle" type="button">
           <span class="online-title">在线玩家</span>
           <span class="online-count" id="online-count">—</span>
-          <span class="online-chev" id="online-chev">▾</span>
+          <span class="online-chev" id="online-chev">▴</span>
         </button>
-        <div class="online-list hidden" id="online-list"></div>
+        <div class="online-list" id="online-list"></div>
       </div>
       <div class="chat-list" id="chat-list"></div>
       <div class="chat-muted hidden" id="chat-muted">你已被禁言</div>
@@ -557,6 +558,19 @@
   </nav>
 </div>
 
+
+<div id="online-modal" class="modal hidden">
+  <div class="modal-card" style="max-width:460px">
+    <div class="modal-head">
+      <h2>在线玩家 <span class="online-total-badge" id="online-modal-total">0</span></h2>
+      <div style="display:flex;gap:6px;align-items:center">
+        <button class="btn btn-mini" id="btn-online-refresh">刷新</button>
+        <button class="icon-btn" id="btn-online-close">✕</button>
+      </div>
+    </div>
+    <div id="online-rows"><p class="empty">加载中…</p></div>
+  </div>
+</div>
 
 <div id="rank-modal" class="modal hidden">
   <div class="modal-card" style="max-width:460px">
