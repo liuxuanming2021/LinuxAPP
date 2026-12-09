@@ -1640,13 +1640,23 @@
   function secText(sec) {
     sec = Number(sec) || 0;
     if (sec <= 0) return '';
-    // 只报一个单位：够一天说天，不足一天说小时，不足一小时说分钟
-    var mins = Math.floor(sec / 60);
-    var days = Math.floor(mins / 1440);
-    if (days > 0) return days + ' 天';
-    var hours = Math.floor(mins / 60);
-    if (hours > 0) return hours + ' 小时';
-    return Math.max(1, mins) + ' 分钟';
+    // 只报一个单位，保留 1 位小数：够一天说天，不足一天说小时，不足一小时说分钟
+    var days = sec / 86400;
+    var hours = round1(sec / 3600);
+    var mins = round1(sec / 60);
+    if (days >= 1) return round1(days) + ' 天';
+    if (hours >= 24) return '1.0 天';
+    if (hours >= 1) return hours + ' 小时';
+    if (mins >= 1) return mins + ' 分钟';
+    return '0.1 分钟';
+  }
+
+  /** 保留 1 位小数（2.0 / 5.5 / 12.3） */
+  function round1(v) {
+    v = Number(v) || 0;
+    var r = Math.round(v * 10) / 10;
+    if (r <= 0) r = 0.1;
+    return r.toFixed(1);
   }
 
   /** 权益剩余时间：优先用服务端算好的 auto_left_text / double_left_text */
