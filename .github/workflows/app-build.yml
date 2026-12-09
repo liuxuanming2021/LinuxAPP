@@ -62,7 +62,7 @@ jobs:
     name: iOS 12 未签名 ipa
     runs-on: macos-15-intel
     env:
-      VERSION: '26.13.84'
+      VERSION: '26.13.86'
     steps:
       - uses: actions/checkout@v4
 

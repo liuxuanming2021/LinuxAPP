@@ -985,9 +985,14 @@
   // ── 线上商店 ─────────────────────────────────────────
 
   var shopCache = { cats: [], items: [], cat: '', balance: {}, busy: '' };
+  // 每次请求发一个序号：只有最新的一次响应才允许改界面，
+  // 否则并发（切页刷新 / 买完重拉）时旧响应回来会把新结果盖掉 —— 买两次只显示一次就是这个。
+  var shopSeq = 0;
 
   function loadShop() {
+    var seq = ++shopSeq;
     api('/api/shop').then(function (r) {
+      if (seq !== shopSeq) return;
       var d = (r && r.data) || {};
       if (!d.ok) { toast((r && r.message) || '商店加载失败'); return; }
       shopCache.cats = d.categories || [];

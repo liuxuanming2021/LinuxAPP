@@ -8,6 +8,7 @@ struct ShopView: View {
     @State private var snap: Map = [:]
     @State private var cat = ""
     @State private var busyId = ""
+    @State private var shopSeq = 0
     @State private var msg = ""
     @State private var showRank = false
     @State private var loaded = false
@@ -218,11 +219,14 @@ struct ShopView: View {
     // MARK: - 数据
 
     private func load() {
+        shopSeq += 1
+        let seq = shopSeq
         Task {
             do {
                 let r = try await APIClient.shared.get("/api/shop")
                 let d = (r["data"] as? Map) ?? r
                 DispatchQueue.main.async {
+                    guard seq == self.shopSeq else { return }
                     self.snap = d
                     self.loaded = true
                     if self.cat.isEmpty, let first = self.cats.first {
