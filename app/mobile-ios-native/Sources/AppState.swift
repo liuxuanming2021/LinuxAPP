@@ -419,14 +419,12 @@ final class AppState: ObservableObject {
     }
 
     static func secText(_ sec: Double) -> String {
+        // 只报一个单位：够一天说天，不足一天说小时，不足一小时说分钟
         let mins = Int(sec) / 60
         let days = mins / (60 * 24)
-        let hours = (mins % (60 * 24)) / 60
-        if days > 0 { return hours > 0 ? "\(days) 天 \(hours) 小时" : "\(days) 天" }
-        if hours > 0 {
-            let m = mins % 60
-            return m > 0 ? "\(hours) 小时 \(m) 分钟" : "\(hours) 小时"
-        }
+        if days > 0 { return "\(days) 天" }
+        let hours = mins / 60
+        if hours > 0 { return "\(hours) 小时" }
         return "\(max(1, mins)) 分钟"
     }
 
