@@ -1,3 +1,4 @@
+import Foundation
 import SwiftUI
 
 struct ChatMessage: Identifiable {
@@ -419,13 +420,21 @@ final class AppState: ObservableObject {
     }
 
     static func secText(_ sec: Double) -> String {
-        // 只报一个单位：够一天说天，不足一天说小时，不足一小时说分钟
-        let mins = Int(sec) / 60
-        let days = mins / (60 * 24)
-        if days > 0 { return "\(days) 天" }
-        let hours = mins / 60
-        if hours > 0 { return "\(hours) 小时" }
-        return "\(max(1, mins)) 分钟"
+        // 只报一个单位，保留 1 位小数：够一天说天，不足一天说小时，不足一小时说分钟
+        let days = sec / 86400
+        let hours = round1(sec / 3600)
+        let mins = round1(sec / 60)
+        if days >= 1 { return round1(days) + " 天" }
+        if hours >= 24 { return "1.0 天" }
+        if hours >= 1 { return hours + " 小时" }
+        if mins >= 1 { return mins + " 分钟" }
+        return "0.1 分钟"
+    }
+
+    /// 保留 1 位小数：2.0 / 5.5 / 12.3
+    static func round1(_ v: Double) -> String {
+        let r = (v * 10).rounded() / 10
+        return String(format: "%.1f", r <= 0 ? 0.1 : r)
     }
 
     func signIn() {
