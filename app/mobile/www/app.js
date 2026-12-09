@@ -33,7 +33,8 @@
     admin: ['服务器管理', '玩家 / 举报 / 惩罚 / 假人 / 命令'],
     more: ['更多', '设置 / 接口地址 / 关于'],
     pdetail: ['玩家详情', ''],
-    servers: ['软件链接配置', '多服务器（Beta）']
+    servers: ['软件链接配置', '多服务器（Beta）'],
+    online: ['在线玩家', '服务器里现在都有谁在']
   };
 
   var state = {
@@ -859,7 +860,7 @@
   var PAGE_IDS = {
     me: 'page-me', chat: 'page-chat', shop: 'page-shop',
     title: 'page-titles', admin: 'page-admin', more: 'page-more',
-    servers: 'page-servers', pdetail: 'page-pdetail'
+    servers: 'page-servers', pdetail: 'page-pdetail', online: 'page-online'
   };
 
   // 底栏顺序，用来决定切页时从左边还是右边滑进来
@@ -969,6 +970,7 @@
     }
     else if (page === 'title') loadTitles();
     else if (page === 'shop') loadShop();
+    else if (page === 'online') loadOnlinePage();
     else if (page === 'admin') { state.adminTab = 'online'; setAdminTab('online'); }
     else if (page === 'servers') renderServerRows();
     else if (page === 'pdetail' && state.detailName) playerDetail(state.detailName, true);
@@ -1804,6 +1806,28 @@
   }
 
   /** 社交页：在线玩家列表（/api/online） */
+  /** 社交页右上角 / 面板标题 → 在线玩家整页。 */
+  function openOnlinePage() {
+    switchPage('online');
+  }
+
+  function loadOnlinePage() {
+    api('/api/online').then(function (d) {
+      var list = (d && d.players) || [];
+      if ($('online-page-total')) $('online-page-total').textContent = list.length;
+      if ($('online-page-hint')) {
+        $('online-page-hint').textContent = list.length
+          ? '服务器里现在都有谁在。'
+          : '现在服务器里没人，等会儿再来看看。';
+      }
+      renderOnlineRows(list);
+      renderOnline(list);
+    }).catch(function (e) {
+      var box = $('online-page-rows');
+      if (box) box.innerHTML = '<p class="empty">' + esc(e.message || '加载失败') + '</p>';
+    });
+  }
+
   function loadOnline() {
     api('/api/online').then(function (r) {
       var d = (r && r.data) || r || {};
@@ -1835,11 +1859,15 @@
   function renderOnlineRows(list) {
     var badge = $('online-modal-total');
     if (badge) badge.textContent = list.length;
-    var rows = $('online-rows');
-    if (!rows) return;
-    rows.innerHTML = '';
+    var targets = [];
+    ['online-rows', 'online-page-rows'].forEach(function (id) {
+      var el = $(id);
+      if (el) targets.push(el);
+    });
+    if (!targets.length) return;
+    targets.forEach(function (el) { el.innerHTML = ''; });
     if (!list.length) {
-      rows.innerHTML = '<p class="empty">现在没有玩家在线</p>';
+      targets.forEach(function (el) { el.innerHTML = '<p class="empty">现在没有玩家在线</p>'; });
       return;
     }
     list.slice().sort(function (a, b) {
@@ -1866,7 +1894,7 @@
       main.appendChild(meta);
       row.appendChild(face);
       row.appendChild(main);
-      rows.appendChild(row);
+      targets.forEach(function (box) { box.appendChild(row.cloneNode(true)); });
     });
   }
 
@@ -3346,8 +3374,10 @@
       b.addEventListener('click', function () { switchPage(b.getAttribute('data-page')); });
     });
 
-    $('btn-online-toggle').addEventListener('click', toggleOnline);
-    if ($('btn-online-open')) $('btn-online-open').addEventListener('click', openOnline);
+    $('btn-online-toggle').addEventListener('click', openOnlinePage);
+    if ($('btn-online-open')) $('btn-online-open').addEventListener('click', openOnlinePage);
+    if ($('btn-online-back')) $('btn-online-back').addEventListener('click', function () { switchPage('chat'); });
+    if ($('btn-online-page-refresh')) $('btn-online-page-refresh').addEventListener('click', loadOnlinePage);
     if ($('btn-online-close')) $('btn-online-close').addEventListener('click', closeOnline);
     if ($('btn-online-refresh')) $('btn-online-refresh').addEventListener('click', openOnline);
     $('btn-checkin').addEventListener('click', doCheckin);
