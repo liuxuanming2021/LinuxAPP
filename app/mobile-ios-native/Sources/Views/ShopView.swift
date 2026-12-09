@@ -253,6 +253,8 @@ struct ShopView: View {
                     if !ok { self.msg = text }
                     if let nd = d { self.snap = nd }
                 }
+                // 买完再拉一次最新状态：连点 / 并发时界面不会停在旧快照上
+                self.load()
                 store.toast(text)
                 await store.loadMe()
             } catch {
