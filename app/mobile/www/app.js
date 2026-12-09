@@ -1638,18 +1638,26 @@
   var mkState = { year: 0, month: 0, selected: '', days: [], cost: 1 };
 
   /** 秒 → 「29 天 6 小时」这种给人看的剩余时间（老服务端只给秒数时兜底） */
+  /** App 端统一用「1.9 天」这种天格式，保留 1 位小数 */
   function secText(sec) {
     sec = Number(sec) || 0;
     if (sec <= 0) return '';
-    // 只报一个单位，保留 1 位小数：够一天说天，不足一天说小时，不足一小时说分钟
-    var days = sec / 86400;
-    var hours = round1(sec / 3600);
-    var mins = round1(sec / 60);
-    if (days >= 1) return round1(days) + ' 天';
-    if (hours >= 24) return '1.0 天';
-    if (hours >= 1) return hours + ' 小时';
-    if (mins >= 1) return mins + ' 分钟';
-    return '0.1 分钟';
+    var d = round1(sec / 86400);
+    if (!(d > 0)) d = 0.1;
+    return d + ' 天';
+  }
+
+  /** 服务端只给了文案（「3 小时」之类）时，折算成天 */
+  function textToDays(text) {
+    text = String(text || '');
+    var m = text.match(/([0-9]+(?:\.[0-9]+)?)/);
+    if (!m) return text;
+    var v = Number(m[1]);
+    if (!(v > 0)) return text;
+    if (text.indexOf('天') >= 0) return round1(v) + ' 天';
+    if (text.indexOf('小时') >= 0) return round1(v / 24) + ' 天';
+    if (text.indexOf('分钟') >= 0) return round1(v / 1440) + ' 天';
+    return text;
   }
 
   /** 保留 1 位小数（2.0 / 5.5 / 12.3） */
@@ -1664,10 +1672,12 @@
   function buffLeft(buffs, info, kind) {
     var srcs = [buffs || {}, info || {}];
     for (var i = 0; i < srcs.length; i++) {
-      var t = srcs[i][kind + '_left_text'];
-      if (t) return String(t);
       var sec = srcs[i][kind + '_left'];
       if (sec !== undefined && sec !== null && Number(sec) > 0) return secText(sec);
+    }
+    for (var j = 0; j < srcs.length; j++) {
+      var t = srcs[j][kind + '_left_text'];
+      if (t) return textToDays(t);
     }
     return '';
   }
@@ -1682,9 +1692,10 @@
     var autoLeft = buffLeft(buffs, info, 'auto');
     var dblLeft = buffLeft(buffs, info, 'double');
     function pill(on, label, left) {
+      var sub = on ? (left ? '剩 ' + left : '生效中') : '未开通';
       return '<span class="buff-pill ' + (on ? 'on' : 'off') + '">' +
-        (on ? '✅ ' : '⚪ ') + label +
-        (on && left ? ' · 剩 ' + left : '') + '</span>';
+        '<span class="buff-name">' + (on ? '✅ ' : '⚪ ') + label + '</span>' +
+        '<span class="buff-time">' + sub + '</span></span>';
     }
     box.innerHTML = pill(auto, '自动签到', autoLeft) + pill(dbl, '双倍奖励', dblLeft);
   }
@@ -2615,6 +2626,17 @@
     return ct || '—';
   }
 
+  /** 限时头衔剩余时间：有 until（毫秒时间戳）就用它算，没有就用服务端文案折成天 */
+  function titleLeftText(t) {
+    if (!t) return '';
+    var u = Number(t.until || 0);
+    if (u > 0) {
+      var left = secText((u - Date.now()) / 1000);
+      return left || '已到期';
+    }
+    return t.remaining ? textToDays(t.remaining) : '';
+  }
+
   function renderTitles(data) {
     var titles = data.titles || [];
     var activeTitle = data.activeTitle;
@@ -2636,8 +2658,9 @@
     $('title-list').innerHTML = titles.length ? titles.map(function (t) {
       var tag = t.active ? '<span class="tag on">佩戴中</span>'
         : (t.unlocked ? '<span class="tag ok">已解锁</span>' : '<span class="tag">未解锁</span>');
-      if (t.unlocked && t.remaining) {
-        tag += '<span class="tag warn">剩 ' + esc(t.remaining) + '</span>';
+      var titleLeft = titleLeftText(t);
+      if (t.unlocked && titleLeft) {
+        tag += '<span class="tag warn">剩 ' + esc(titleLeft) + '</span>';
       }
       var btn = t.active ? '' :
         '<button class="btn btn-mini" data-title="' + esc(t.id) + '">' + (t.unlocked ? '戴上' : '查看') + '</button>';
