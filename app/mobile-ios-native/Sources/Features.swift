@@ -264,11 +264,16 @@ extension AppState {
     // MARK: - 管理：管理层名单
 
     func loadStaff() {
+        // 没管理权限就别发这个请求：服务端会回 403「没有管理权限」，弹出来像报错
+        guard canManage else { return }
         Task {
             do {
                 let r = try await APIClient.shared.get("/api/admin/staff")
                 self.onMain { self.staff = r.a("staff") }
-            } catch { self.toast(NetMsg.zh(error)) }
+            } catch {
+                // 权限中途被撤（比如刚被降级）时也别再弹，等下次 /api/me 刷新身份
+                if self.canManage { self.toast(NetMsg.zh(error)) }
+            }
         }
     }
 

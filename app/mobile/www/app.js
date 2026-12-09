@@ -999,7 +999,12 @@
     else if (page === 'title') loadTitles();
     else if (page === 'shop') loadShop();
     else if (page === 'online') loadOnlinePage();
-    else if (page === 'admin') { state.adminTab = 'online'; setAdminTab('online'); }
+    else if (page === 'admin') {
+      // 普通玩家不该走到这里；万一残留了管理页状态，回前台也别去拉 /api/admin/*
+      if (!state.canManage) { switchPage('me'); return; }
+      state.adminTab = 'online';
+      setAdminTab('online');
+    }
     else if (page === 'servers') renderServerRows();
     else if (page === 'pdetail' && state.detailName) playerDetail(state.detailName, true);
     else if (page === 'more') {

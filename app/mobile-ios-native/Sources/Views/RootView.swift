@@ -95,7 +95,8 @@ struct RootView: View {
                     Task { await store.refreshAll() }
                     store.loadTeam()
                     store.loadTitles()
-                    store.loadStaff()
+                    // 普通玩家没有 /api/admin/* 权限，之前无条件拉 staff 会弹「没有管理权限」
+                    if store.canManage { store.loadStaff() }
                 }
                 .overlay(
                     Group {
