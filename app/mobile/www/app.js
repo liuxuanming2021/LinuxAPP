@@ -4,7 +4,7 @@
 
   var DEFAULT_SERVER = 'https://api.nalxer.top:49283';
 
-  var APP_VERSION = '26.13.87';
+  var APP_VERSION = '26.13.88';
   var DOWNLOAD_URL = 'https://nalxer.top/download.html';
   var TERMS_URL = 'https://nalxer.top/terms.html';
 
