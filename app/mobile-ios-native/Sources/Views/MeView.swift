@@ -208,8 +208,8 @@ struct MeView: View {
     private var buffCard: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                buffPill(store.buffAuto, store.buffAuto ? "自动签到 · 剩 \(store.buffAutoLeft)" : "自动签到 未开通")
-                buffPill(store.buffDouble, store.buffDouble ? "双倍奖励 · 剩 \(store.buffDoubleLeft)" : "双倍奖励 未开通")
+                buffPill(store.buffAuto, "自动签到", store.buffAuto ? store.buffAutoLeft : "")
+                buffPill(store.buffDouble, "双倍奖励", store.buffDouble ? store.buffDoubleLeft : "")
             }
             Text("补签卡和权益卡可以在 App 的线上商店买，抽奖也有机会抽到。")
                 .font(.system(size: 11.5)).foregroundColor(DS.muted)
@@ -223,16 +223,25 @@ struct MeView: View {
         )
     }
 
-    private func buffPill(_ on: Bool, _ text: String) -> some View {
-        Text((on ? "✅ " : "⚪ ") + text)
-            .font(.system(size: 11.5, weight: .semibold))
-            .foregroundColor(on ? accent : DS.muted)
-            .lineLimit(1)
-            .minimumScaleFactor(0.75)
-            .padding(.horizontal, 10)
-            .frame(maxWidth: .infinity, minHeight: 32, maxHeight: 32)
-            .background(on ? accent.opacity(0.14) : DS.chip)
-            .clipShape(Capsule())
+    /// 权益胶囊：第一行名称，第二行剩余时间（App 里统一「1.9 天」）
+    private func buffPill(_ on: Bool, _ name: String, _ left: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text((on ? "✅ " : "⚪ ") + name)
+                .font(.system(size: 12.5, weight: .bold))
+                .foregroundColor(on ? accent : DS.muted)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            Text(on ? (left.isEmpty ? "生效中" : "剩 " + left) : "未开通")
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundColor(on ? accent.opacity(0.85) : DS.muted.opacity(0.9))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
+        .background(on ? accent.opacity(0.14) : DS.chip)
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
     private var reportCard: some View {
