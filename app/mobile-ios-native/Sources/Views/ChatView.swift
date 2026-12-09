@@ -7,6 +7,7 @@ struct ChatView: View {
     @State private var tab = 0
     @State private var draft = ""
     @State private var showTransfer = false
+    @State private var showOnline = false
 
     var body: some View {
         VStack(spacing: 8) {
@@ -34,6 +35,9 @@ struct ChatView: View {
         }
         .sheet(isPresented: $showTransfer) {
             TransferSheet().environmentObject(self.store)
+        }
+        .sheet(isPresented: $showOnline) {
+            OnlineSheet().environmentObject(self.store)
         }
         .onAppear {
             store.channel = (tab == 1) ? "team" : "world"
@@ -71,6 +75,13 @@ struct ChatView: View {
                 Text("\(store.online.count) 人").font(.system(size: 12, weight: .bold))
                     .foregroundColor(store.accent.color)
                 Spacer()
+                Button(action: { showOnline = true }) {
+                    HStack(spacing: 2) {
+                        Text("全部").font(.system(size: 12, weight: .semibold))
+                        Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold))
+                    }
+                    .foregroundColor(store.accent.color)
+                }
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
