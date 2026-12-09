@@ -964,6 +964,7 @@
       if (state.chatMsgs && state.chatMsgs.length) scrollChatBottom();
       $('chat-dot').classList.add('hidden');
       loadChat(true);
+      loadOnline();  // 在线玩家面板
       loadTeam();   // 队伍面板也在聊天页里
     }
     else if (page === 'title') loadTitles();
@@ -1790,6 +1791,46 @@
       q += '&team=' + encodeURIComponent(state.chatTeam || '');
     }
     return q;
+  }
+
+  /** 社交页：在线玩家列表（/api/online） */
+  function loadOnline() {
+    api('/api/online').then(function (r) {
+      var d = (r && r.data) || r || {};
+      renderOnline(d.players || []);
+    }).catch(function () {});
+  }
+
+  function renderOnline(list) {
+    var cnt = $('online-count');
+    if (cnt) cnt.textContent = list.length + ' 人';
+    var box = $('online-list');
+    if (!box) return;
+    box.innerHTML = '';
+    if (!list.length) {
+      var em = document.createElement('span');
+      em.className = 'online-empty';
+      em.textContent = '现在没有玩家在线';
+      box.appendChild(em);
+      return;
+    }
+    list.slice().sort(function (a, b) {
+      return String(a.name || '').toLowerCase() < String(b.name || '').toLowerCase() ? -1 : 1;
+    }).forEach(function (p) {
+      var el = document.createElement('span');
+      el.className = 'online-chip';
+      el.textContent = p.name + (p.level ? ' · Lv' + p.level : '');
+      box.appendChild(el);
+    });
+  }
+
+  function toggleOnline() {
+    var box = $('online-list');
+    if (!box) return;
+    var open = box.classList.toggle('hidden') === false;
+    var chev = $('online-chev');
+    if (chev) chev.textContent = open ? '▴' : '▾';
+    if (open) loadOnline();
   }
 
   function loadChat(reset) {
@@ -3220,6 +3261,7 @@
       b.addEventListener('click', function () { switchPage(b.getAttribute('data-page')); });
     });
 
+    $('btn-online-toggle').addEventListener('click', toggleOnline);
     $('btn-checkin').addEventListener('click', doCheckin);
     $('btn-makeup').addEventListener('click', openMakeup);
     $('btn-mk-close').addEventListener('click', function () { $('mk-modal').classList.add('hidden'); });
