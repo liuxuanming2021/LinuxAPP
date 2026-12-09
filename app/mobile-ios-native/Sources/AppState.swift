@@ -13,6 +13,8 @@ struct ChatMessage: Identifiable {
 struct OnlinePlayer: Identifiable {
     let id: String
     let role: String
+    var level: Int = 0
+    var world: String = ""
 }
 
 /// 全局状态。
@@ -570,7 +572,9 @@ final class AppState: ObservableObject {
             guard let arr = r["players"] as? [[String: Any]] else { return }
             let list: [OnlinePlayer] = arr.compactMap { p in
                 guard let n = p["name"] as? String else { return nil }
-                return OnlinePlayer(id: n, role: (p["role"] as? String) ?? "player")
+                let lv = (p["level"] as? NSNumber)?.intValue ?? (p["level"] as? Int) ?? 0
+                let wd = (p["world"] as? String) ?? ""
+                return OnlinePlayer(id: n, role: (p["role"] as? String) ?? "player", level: lv, world: wd)
             }
             self.onMain { self.online = list }
         } catch { }
