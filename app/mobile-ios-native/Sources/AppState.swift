@@ -31,6 +31,8 @@ final class AppState: ObservableObject {
     @Published var caps: [String: Bool] = [:]
     @Published var busy = false
     @Published var errorText: String?
+    /// 服务端要求升级 App 时的提示（非空时登录页会显示「去下载」按钮）
+    @Published var upgradeNotice = ""
 
     // 我的
     @Published var coins: Double = 0
@@ -232,6 +234,18 @@ final class AppState: ObservableObject {
            let a = DS.Accent(rawValue: raw) { accent = a }
         applyServer()
         loadServers()
+        NotificationCenter.default.addObserver(forName: APIClient.outdatedNote, object: nil, queue: .main) { [weak self] note in
+            guard let self = self else { return }
+            let msg = (note.object as? String) ?? "App 版本过低，请升级后重新登录"
+            self.upgradeNotice = msg
+            self.errorText = msg
+            if self.loggedIn {
+                self.logout()
+            } else {
+                APIClient.shared.setToken(nil)
+                UserDefaults.standard.removeObject(forKey: "token")
+            }
+        }
     }
 
     func onMain(_ work: @escaping () -> Void) {
@@ -262,7 +276,8 @@ final class AppState: ObservableObject {
                 try await APIClient.shared.handshake()
                 self.onMain { self.secure = APIClient.shared.encrypted }
                 let r = try await APIClient.shared.post("/api/login",
-                                                       ["name": name, "password": password])
+                                                       ["name": name, "password": password,
+                                                        "ver": APIClient.appVersion])
                 guard (r["ok"] as? Bool) == true, let token = r["token"] as? String else {
                     let msg = (r["message"] as? String) ?? "登录失败"
                     self.onMain { self.busy = false; self.errorText = msg; done(msg) }

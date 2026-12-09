@@ -95,6 +95,23 @@ struct LoginView: View {
                     .background(DS.card)
                     .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
 
+                    if !store.upgradeNotice.isEmpty {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("需要升级 App").font(.system(size: 14, weight: .semibold)).foregroundColor(.orange)
+                            Text(store.upgradeNotice).font(.system(size: 12)).foregroundColor(DS.text2)
+                            Button {
+                                if let u = URL(string: "https://nalxer.top/download.html") { UIApplication.shared.open(u) }
+                            } label: {
+                                Text("去官网下载最新版").frame(maxWidth: .infinity).padding(.vertical, 10)
+                            }
+                            .background(Color.orange.opacity(0.16))
+                            .foregroundColor(.orange)
+                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        }
+                        .padding(12)
+                        .background(Color.orange.opacity(0.08))
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
                     if let e = store.errorText {
                         Text(e).font(.system(size: 13)).foregroundColor(.red)
                             .frame(maxWidth: .infinity, alignment: .leading)

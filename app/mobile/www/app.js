@@ -4,6 +4,8 @@
 
   var DEFAULT_SERVER = 'https://api.nalxer.top:49283';
 
+  var APP_VERSION = '26.13.87';
+  var DOWNLOAD_URL = 'https://nalxer.top/download.html';
   var TERMS_URL = 'https://nalxer.top/terms.html';
 
   var LS = {
@@ -490,6 +492,15 @@
               e409.code = 'session_expired';
               throw e409;
             }
+            if (r.status === 426 && data && data.code === 'app_outdated') {
+              var eOld = new Error(data.message || 'App 版本过低，请升级后重新登录');
+              eOld.status = 426;
+              eOld.code = 'app_outdated';
+              eOld.download = data.download || DOWNLOAD_URL;
+              try { if (state.token) { logout(true); } } catch (e1) {}
+              showUpgrade(eOld.download, data.message || '');
+              throw eOld;
+            }
             if (r.status === 426) {
               var why = cryptoLastError ? ('（本机握手失败：' + cryptoLastError + '）') : '';
               var e426 = new Error(((data && data.message) || '这个接口只接受加密请求') + why);
@@ -630,6 +641,19 @@
     }
   }
 
+  // 服务端说 App 版本太低：登录页显示醒目的升级提示 + 下载链接
+  function showUpgrade(url, message) {
+    state.upgrade = url || DOWNLOAD_URL;
+    var box = $('login-upgrade');
+    if (box) {
+      box.classList.remove('hidden');
+      box.innerHTML = '<b>需要升级 App</b><br>' +
+        escapeHtml(message || '当前版本太低，请下载最新版后重新登录。') +
+        '<br><a href="' + escapeHtml(state.upgrade) + '" target="_blank" rel="noopener">去官网下载最新版 →</a>';
+    }
+    try { toast('App 版本过低，请到官网下载最新版后重新登录'); } catch (e) {}
+  }
+
   function doLogin() {
     var btn = $('btn-login');
     var err = $('login-err');
@@ -646,17 +670,21 @@
     btn.disabled = true;
     btn.textContent = '登录中…';
 
-    var body = { name: name, password: pass };
+    var body = { name: name, password: pass, ver: APP_VERSION };
     api('/api/login', { body: body, quiet: true }).then(function (r) {
       var d = r.data || {};
       if (!d.ok) {
         // 单设备登录：这里不做「踢掉另一台」，只能等那台退出，或让管理员用
         // /nalxerapp logout <名字> 释放
+        if (d.code === 'app_outdated') {
+          showUpgrade(d.download || DOWNLOAD_URL, d.message || '');
+        }
         var msg = d.message || '登录失败';
         if (d.retryAfter) msg += '（' + d.retryAfter + ' 秒后再试）';
         if (d.remaining != null) msg += String.fromCharCode(10) + '还能再试 ' + d.remaining + ' 次';
         throw new Error(msg);
       }
+      try { var ub = $('login-upgrade'); if (ub) { ub.classList.add('hidden'); ub.innerHTML = ''; } state.upgrade = ''; } catch (e0) {}
       state.token = d.token || '';
       state.name = d.name || name;
       state.admin = !!d.admin;
@@ -3392,6 +3420,7 @@
     if ($('btn-online-page-refresh')) $('btn-online-page-refresh').addEventListener('click', loadOnlinePage);
     if ($('btn-online-close')) $('btn-online-close').addEventListener('click', closeOnline);
     if ($('btn-online-refresh')) $('btn-online-refresh').addEventListener('click', openOnline);
+
     $('btn-checkin').addEventListener('click', doCheckin);
     $('btn-makeup').addEventListener('click', openMakeup);
     $('btn-mk-close').addEventListener('click', function () { $('mk-modal').classList.add('hidden'); });

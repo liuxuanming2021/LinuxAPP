@@ -10,6 +10,10 @@ import CryptoKit
 ///   4. 断线/服务端重启后会话失效 → 自动重新握手
 final class APIClient {
     static let shared = APIClient()
+    /// 客户端版本：登录时上报，服务端低于最低版本会直接拒绝并踢下线
+    static let appVersion = "26.13.87"
+    /// 服务端说版本过低时广播（AppState 监听后强制登出并提示升级）
+    static let outdatedNote = Notification.Name("LinuxAPPAppOutdated")
 
     var base: URL?
     private(set) var token: String?
@@ -167,8 +171,14 @@ final class APIClient {
 
         if http.statusCode >= 400 {
             var msg = "HTTP \(http.statusCode)"
-            if let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-               let m = obj["message"] as? String, !m.isEmpty { msg = m }
+            var code = ""
+            if let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                if let m = obj["message"] as? String, !m.isEmpty { msg = m }
+                code = (obj["code"] as? String) ?? ""
+            }
+            if code == "app_outdated" {
+                NotificationCenter.default.post(name: APIClient.outdatedNote, object: msg)
+            }
             throw APIError.status(http.statusCode, msg)
         }
         return data
