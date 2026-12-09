@@ -171,9 +171,11 @@ struct ShopView: View {
 
     private func tag(_ text: String) -> some View {
         Text(text)
-            .font(.system(size: 12))
+            .font(.system(size: 12, weight: .semibold))
             .foregroundColor(DS.muted)
-            .padding(.horizontal, 10).padding(.vertical, 6)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .frame(width: 104, height: 38)
             .overlay(Capsule().stroke(DS.chip, lineWidth: 1))
     }
 
