@@ -421,13 +421,14 @@ final class AppState: ObservableObject {
 
     static func secText(_ sec: Double) -> String {
         // 只报一个单位，保留 1 位小数：够一天说天，不足一天说小时，不足一小时说分钟
+        if sec <= 0 { return "" }
         let days = sec / 86400
-        let hours = round1(sec / 3600)
-        let mins = round1(sec / 60)
+        let hours = (sec / 3600 * 10).rounded() / 10
+        let mins = (sec / 60 * 10).rounded() / 10
         if days >= 1 { return round1(days) + " 天" }
         if hours >= 24 { return "1.0 天" }
-        if hours >= 1 { return hours + " 小时" }
-        if mins >= 1 { return mins + " 分钟" }
+        if hours >= 1 { return round1(hours) + " 小时" }
+        if mins >= 1 { return round1(mins) + " 分钟" }
         return "0.1 分钟"
     }
 
