@@ -2861,7 +2861,7 @@
     api('/api/players').then(function (r) {
       var d = r.data || {};
       var list = d.players || [];
-      $('online-list').innerHTML = list.length ? list.map(function (p) {
+      $('admin-online-list').innerHTML = list.length ? list.map(function (p) {
         var tags = [];
         if (p.team) tags.push('<span class="tag">' + esc(plain(p.team)) + '</span>');
         if (p.titleId) tags.push('<span class="tag ok">' + esc(p.titleId) + '</span>');
@@ -2871,7 +2871,7 @@
           (state.admin ? '<button class="btn btn-mini" data-manage="' + esc(p.name) + '">管理</button>' : '') +
           '</div>';
       }).join('') : '<p class="empty">现在没人在线</p>';
-    }).catch(function (e) { $('online-list').innerHTML = '<p class="empty">' + esc(e.message) + '</p>'; });
+    }).catch(function (e) { $('admin-online-list').innerHTML = '<p class="empty">' + esc(e.message) + '</p>'; });
   }
 
   function loadStatus() {
@@ -3410,7 +3410,7 @@
     });
 
     document.addEventListener('pointerdown', function (ev) {
-      var hit = ev.target && ev.target.closest ? ev.target.closest('#staff-list, #online-list, [data-manage]') : null;
+      var hit = ev.target && ev.target.closest ? ev.target.closest('#staff-list, #admin-online-list, [data-manage]') : null;
       if (hit) state.listTapAt = Date.now();
     }, true);
 
