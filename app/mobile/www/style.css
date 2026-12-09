@@ -1557,3 +1557,17 @@ body[data-skin="miuix"] #f-team-name {
 .rank-no { width: 30px; text-align: center; font-weight: 700; color: var(--muted, #6b7280); }
 .rank-name { flex: 1 1 auto; font-weight: 600; }
 .rank-val { color: var(--accent, #1f7ae0); }
+
+/* 社交页：在线玩家 */
+.online-panel { margin: 6px 0 8px; }
+.online-head { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 12px;
+  background: var(--card, #fff); border: 1px solid var(--line, #ececf1); border-radius: 12px;
+  font-size: 13px; color: var(--text, #222); }
+.online-head:active { opacity: .7; }
+.online-title { font-weight: 600; }
+.online-count { font-size: 12px; color: var(--muted, #8a8f9a); }
+.online-chev { margin-left: auto; font-size: 11px; color: var(--muted, #8a8f9a); }
+.online-list { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 2px 0; }
+.online-chip { font-size: 12px; padding: 4px 9px; border-radius: 999px;
+  background: rgba(80, 140, 255, .12); color: var(--text, #222); }
+.online-empty { font-size: 12px; color: var(--muted, #8a8f9a); padding: 2px 4px; }
