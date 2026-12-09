@@ -23,6 +23,7 @@ struct ChatView: View {
             if tab == 2 {
                 TeamView()
             } else {
+                onlineBar
                 messageList
                 if store.muted {
                     mutedBar
@@ -37,7 +38,10 @@ struct ChatView: View {
         .onAppear {
             store.channel = (tab == 1) ? "team" : "world"
             store.loadTeam()
-            Task { await store.loadChat() }
+            Task {
+                await store.loadOnline()
+                await store.loadChat()
+            }
         }
     }
 
@@ -57,6 +61,38 @@ struct ChatView: View {
     }
 
     // MARK: 消息
+
+    /// 社交页顶部：在线玩家（点开话题时也能看到谁在）
+    private var onlineBar: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Text("在线玩家").font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(DS.muted)
+                Text("\(store.online.count) 人").font(.system(size: 12, weight: .bold))
+                    .foregroundColor(store.accent.color)
+                Spacer()
+            }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    if store.online.isEmpty {
+                        Text("现在没有玩家在线").font(.system(size: 12))
+                            .foregroundColor(DS.muted)
+                    }
+                    ForEach(store.online) { p in
+                        Text(p.id)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundColor(DS.text)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 4)
+                            .background(DS.chip)
+                            .cornerRadius(10)
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 2)
+    }
 
     private var messageList: some View {
         ScrollView(.vertical, showsIndicators: false) {
