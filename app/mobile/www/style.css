@@ -1571,3 +1571,17 @@ body[data-skin="miuix"] #f-team-name {
 .online-chip { font-size: 12px; padding: 4px 9px; border-radius: 999px;
   background: rgba(80, 140, 255, .12); color: var(--text, #222); }
 .online-empty { font-size: 12px; color: var(--muted, #8a8f9a); padding: 2px 4px; }
+
+/* 签到权益两个胶囊：等宽等高，不再一长一短 */
+.buffs-row { display: flex; flex-wrap: nowrap; gap: 8px; }
+.buff-pill, .buffs-row .buff-pill {
+  flex: 1 1 0; min-width: 0; justify-content: center; height: 32px; padding: 0 8px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-sizing: border-box;
+}
+/* 商店右侧控件：买按钮与「已买满 / 不可购买」同宽同高 */
+.shop-side .shop-buy, .shop-side .shop-tag {
+  width: 104px; min-width: 104px; height: 36px; box-sizing: border-box;
+  display: inline-flex; align-items: center; justify-content: center;
+  padding: 0 8px; font-size: 12.5px; line-height: 1; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; flex: 0 0 auto;
+}
