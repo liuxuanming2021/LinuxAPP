@@ -984,7 +984,7 @@
 
   // ── 线上商店 ─────────────────────────────────────────
 
-  var shopCache = { cats: [], items: [], cat: '', balance: {} };
+  var shopCache = { cats: [], items: [], cat: '', balance: {}, busy: '' };
 
   function loadShop() {
     api('/api/shop').then(function (r) {
@@ -1026,11 +1026,13 @@
       var it = items[j];
       var locked = it.locked;
       var can = it.canBuy !== false && !locked;
+      var buying = shopCache.busy === it.id;
       var btn = locked
         ? '<span class="shop-tag">不可购买</span>'
         : (it.maxed ? '<span class="shop-tag">已买满</span>'
           : '<button class="btn btn-primary btn-mini shop-buy" data-id="' + esc(it.id) + '"'
-            + (can ? '' : ' disabled') + '>' + esc(moneyText(it.currency, it.price)) + '</button>');
+            + (can && !shopCache.busy ? '' : ' disabled') + '>'
+            + (buying ? '购买中…' : esc(moneyText(it.currency, it.price))) + '</button>');
       html += '<div class="card shop-item' + (can ? '' : ' off') + '">'
         + '<div class="shop-ico">' + esc(it.icon || '📦') + '</div>'
         + '<div class="shop-main">'
@@ -1047,18 +1049,23 @@
   }
 
   function buyShop(id) {
-    if (!id) return;
+    // 连点保护：一次只处理一个购买请求，避免两个响应互相覆盖界面
+    if (!id || shopCache.busy) return;
+    shopCache.busy = id;
+    renderShop();
     toast('正在购买…');
     api('/api/shop/buy', { body: { id: id, qty: 1 } }).then(function (r) {
       var d = (r && r.data) || {};
       toast(d.ok ? (d.message || '购买成功') : (d.message || '购买失败'));
-      if (d.data) {
-        shopCache.balance = d.data.balance || shopCache.balance;
-        shopCache.items = d.data.items || shopCache.items;
-        renderShop();
-      }
+      // 不直接用这次的 snapshot（可能比后一次旧），统一重拉一次最新状态
+      return loadShop();
+    }).catch(function (e) {
+      toast('购买失败：' + e.message);
+    }).then(function () {
+      shopCache.busy = '';
+      renderShop();
       loadMe();
-    }).catch(function (e) { toast('购买失败：' + e.message); });
+    });
   }
 
   // ── 排行榜（商店右上角） ─────────────────────────────
