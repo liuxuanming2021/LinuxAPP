@@ -36,10 +36,18 @@ struct TitlesView: View {
 
     private func activeSub() -> String {
         let base = store.activeTitle.isEmpty ? "在下面挑一个戴上" : "当前佩戴中"
-        if let t = store.titles.first(where: { $0.b("active") }), !t.s("remaining").isEmpty {
-            return base + " · 剩 " + t.s("remaining")
+        if let t = store.titles.first(where: { $0.b("active") }) {
+            let left = leftText(t)
+            if !left.isEmpty { return base + " · 剩 " + left }
         }
         return base
+    }
+
+    /// 限时头衔剩余时间：有 until 就用它算成「1.9 天」，否则把服务端文案折成天
+    private func leftText(_ t: Map) -> String {
+        let left = AppState.titleLeft(t.d("until"))
+        if !left.isEmpty { return left }
+        return AppState.textToDays(t.s("remaining"))
     }
 
     private func activeName() -> String {
@@ -101,8 +109,8 @@ struct TitlesView: View {
                     .foregroundColor(unlocked || active ? DS.text : DS.text2)
                 Text(condText(t))
                     .font(.system(size: 12)).foregroundColor(DS.muted)
-                if unlocked && !t.s("remaining").isEmpty {
-                    Text("⏳ 剩 \(t.s("remaining"))")
+                if unlocked && !leftText(t).isEmpty {
+                    Text("⏳ 剩 \(leftText(t))")
                         .font(.system(size: 11.5, weight: .medium))
                         .foregroundColor(Color.orange)
                 }
