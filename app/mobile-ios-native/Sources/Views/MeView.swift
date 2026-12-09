@@ -227,7 +227,10 @@ struct MeView: View {
         Text((on ? "✅ " : "⚪ ") + text)
             .font(.system(size: 11.5, weight: .semibold))
             .foregroundColor(on ? accent : DS.muted)
-            .padding(.horizontal, 10).padding(.vertical, 6)
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
+            .padding(.horizontal, 10)
+            .frame(maxWidth: .infinity, minHeight: 32, maxHeight: 32)
             .background(on ? accent.opacity(0.14) : DS.chip)
             .clipShape(Capsule())
     }
