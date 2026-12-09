@@ -407,8 +407,8 @@ final class AppState: ObservableObject {
     /// 权益剩余时间：优先用服务端给的现成文案（如「29 天 6 小时」），
     /// 没有文案就把秒数自己换算一遍 —— 老服务端只返回秒数。
     static func buffLeft(_ buffs: [String: Any], _ info: [String: Any], _ kind: String) -> String {
+        // App 端统一显示成「1.9 天」，所以优先拿秒数自己算，服务端文案只当兜底
         for src in [buffs, info] {
-            if let t = src[kind + "_left_text"] as? String, !t.isEmpty { return t }
             if let n = src[kind + "_left"] as? NSNumber, n.doubleValue > 0 {
                 return secText(n.doubleValue)
             }
@@ -416,20 +416,38 @@ final class AppState: ObservableObject {
                 return secText(n)
             }
         }
+        for src in [buffs, info] {
+            if let t = src[kind + "_left_text"] as? String, !t.isEmpty { return textToDays(t) }
+        }
         return ""
     }
 
+    /// App 端统一用「1.9 天」这种天格式（保留 1 位小数）
     static func secText(_ sec: Double) -> String {
-        // 只报一个单位，保留 1 位小数：够一天说天，不足一天说小时，不足一小时说分钟
         if sec <= 0 { return "" }
-        let days = sec / 86400
-        let hours = (sec / 3600 * 10).rounded() / 10
-        let mins = (sec / 60 * 10).rounded() / 10
-        if days >= 1 { return round1(days) + " 天" }
-        if hours >= 24 { return "1.0 天" }
-        if hours >= 1 { return round1(hours) + " 小时" }
-        if mins >= 1 { return round1(mins) + " 分钟" }
-        return "0.1 分钟"
+        return round1(sec / 86400) + " 天"
+    }
+
+    /// 服务端只给了文案（「3 小时」之类）时折算成天
+    static func textToDays(_ text: String) -> String {
+        let t = text.trimmingCharacters(in: .whitespaces)
+        if t.isEmpty { return "" }
+        var num = ""
+        for ch in t {
+            if ch.isNumber || ch == "." { num.append(ch) }
+            else if !num.isEmpty { break }
+        }
+        guard let v = Double(num), v > 0 else { return t }
+        if t.contains("天") { return round1(v) + " 天" }
+        if t.contains("小时") { return round1(v / 24) + " 天" }
+        if t.contains("分钟") { return round1(v / 1440) + " 天" }
+        return t
+    }
+
+    /// 限时头衔剩余时间（until 为毫秒时间戳，0 = 永久）
+    static func titleLeft(_ until: Double) -> String {
+        if until <= 0 { return "" }
+        return secText((until - Date().timeIntervalSince1970 * 1000) / 1000)
     }
 
     /// 保留 1 位小数：2.0 / 5.5 / 12.3
