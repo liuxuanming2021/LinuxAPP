@@ -284,6 +284,10 @@ final class AppState: ObservableObject {
                     return
                 }
                 APIClient.shared.setToken(token)
+                let outdatedMsg = (r["outdated"] as? Bool) == true
+                    ? ((r["outdatedMessage"] as? String) ?? "你的 App 版本太低了，请更新到最新版")
+                    : ""
+                if !outdatedMsg.isEmpty { self.onMain { self.upgradeNotice = outdatedMsg } }
                 UserDefaults.standard.set(token, forKey: "token")
                 self.saveToken(token, for: self.serverText)
 

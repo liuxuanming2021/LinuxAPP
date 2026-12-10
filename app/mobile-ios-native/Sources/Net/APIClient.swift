@@ -11,7 +11,7 @@ import CryptoKit
 final class APIClient {
     static let shared = APIClient()
     /// 客户端版本：登录时上报，服务端低于最低版本会直接拒绝并踢下线
-    static let appVersion = "26.13.88"
+    static let appVersion = "26.13.89"
     /// 服务端说版本过低时广播（AppState 监听后强制登出并提示升级）
     static let outdatedNote = Notification.Name("LinuxAPPAppOutdated")
 
@@ -140,6 +140,7 @@ final class APIClient {
         req.httpMethod = method
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.setValue("LinuxAPP-iOS", forHTTPHeaderField: "X-Client")
+        req.setValue(APIClient.appVersion, forHTTPHeaderField: "X-App-Version")
         if let t = token { req.setValue("Bearer \(t)", forHTTPHeaderField: "Authorization") }
 
         if let json = json {

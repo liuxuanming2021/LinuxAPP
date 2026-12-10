@@ -4,7 +4,7 @@
 
   var DEFAULT_SERVER = 'https://api.nalxer.top:49283';
 
-  var APP_VERSION = '26.13.88';
+  var APP_VERSION = '26.13.89';
   var DOWNLOAD_URL = 'https://nalxer.top/download.html';
   var TERMS_URL = 'https://nalxer.top/terms.html';
 
@@ -452,6 +452,7 @@
     opts = opts || {};
     var url = state.server + path;
     var headers = { 'Accept': 'application/json' };
+    headers['X-App-Version'] = APP_VERSION;
     if (opts.body != null) headers['Content-Type'] = 'application/json';
     if (state.token) headers['Authorization'] = 'Bearer ' + state.token;
     var useEnc = CRYPTO_SESSION.ready && !!CRYPTO_SESSION.id;
@@ -685,6 +686,9 @@
         throw new Error(msg);
       }
       try { var ub = $('login-upgrade'); if (ub) { ub.classList.add('hidden'); ub.innerHTML = ''; } state.upgrade = ''; } catch (e0) {}
+      if (d.outdated) {
+        showUpgrade(d.download || DOWNLOAD_URL, d.outdatedMessage || '你的 App 版本太低了，请更新到最新版');
+      }
       state.token = d.token || '';
       state.name = d.name || name;
       state.admin = !!d.admin;
