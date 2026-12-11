@@ -4,7 +4,7 @@
 
   var DEFAULT_SERVER = 'https://api.nalxer.top:49283';
 
-  var APP_VERSION = '26.13.90';
+  var APP_VERSION = '26.13.89';
   var DOWNLOAD_URL = 'https://nalxer.top/download.html';
   var TERMS_URL = 'https://nalxer.top/terms.html';
 
@@ -175,6 +175,8 @@
   }
 
   function toast(msg) {
+    // 普通玩家根本没有 /api/admin/* 权限：这类拒绝不要弹给用户看
+    if (msg && String(msg).indexOf('没有管理权限') >= 0) return;
     var el = $('toast');
     el.textContent = msg;
     el.classList.remove('hidden');
@@ -1015,7 +1017,7 @@
       loadMe();
       loadServerInfo();
       renderCryptoStatus();
-      if (state.admin) loadStatus();
+      if (state.canManage) loadStatus();
     }
   }
 
