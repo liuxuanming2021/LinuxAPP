@@ -150,7 +150,7 @@ final class AppState: ObservableObject {
     @Published var myTeams: [Map] = []
     @Published var serverTeams: [Map] = []
 
-    // 管理：玩家 / 举报 / 惩罚 / 假人
+    // 管理：玩家 / 反馈 / 惩罚 / 假人
     @Published var searchResults: [Map] = []
     @Published var detail: Map = [:]
     @Published var detailName = ""
@@ -186,7 +186,7 @@ final class AppState: ObservableObject {
     // 提醒开关
     @Published var notifyInApp = UserDefaults.standard.object(forKey: "notifyInApp") as? Bool ?? true
     @Published var notifyOut = UserDefaults.standard.object(forKey: "notifyOut") as? Bool ?? true
-    @Published var adminTab = 0            // 当前管理页签（0 在线 / 1 玩家 / 2 举报 / 3 惩罚 / 4 假人 / 5 控制台）
+    @Published var adminTab = 0            // 当前管理页签（0 在线 / 1 玩家 / 2 反馈 / 3 惩罚 / 4 假人 / 5 控制台）
     @Published var suOutput = ""
     // Linux 系插件（只有 Linux582021 能看到）
     @Published var linuxPlugins: [Map] = []
@@ -198,9 +198,10 @@ final class AppState: ObservableObject {
     @Published var linuxConfigSize = 0
     @Published var suOk = true
 
-    // 玩家侧举报
+    // 玩家侧反馈（举报玩家 / 问题反馈 / 建议）
     @Published var myReports: [Map] = []
     @Published var reportsAvailable = false
+    @Published var reportKind = "bug"     // report / bug / feedback
 
     // 转账
     @Published var transferAvailable = false

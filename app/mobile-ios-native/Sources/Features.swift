@@ -204,7 +204,7 @@ extension AppState {
         }
     }
 
-    // MARK: - 玩家侧：举报
+    // MARK: - 玩家侧：反馈（举报玩家 / 问题反馈 / 建议）
 
     func loadMyReports() {
         Task {
@@ -218,14 +218,16 @@ extension AppState {
         }
     }
 
-    func submitReport(target: String, reason: String) {
+    func submitReport(kind: String, target: String, reason: String) {
+        let k = (kind == "report" || kind == "feedback") ? kind : "bug"
         let t = target.trimmingCharacters(in: .whitespacesAndNewlines)
         let w = reason.trimmingCharacters(in: .whitespacesAndNewlines)
-        if t.isEmpty || w.isEmpty { return toast("要举报谁、为什么，两项都得填") }
+        if k == "report" && t.isEmpty { return toast("先写要举报谁") }
+        if w.isEmpty { return toast(k == "report" ? "写一下举报理由" : "把情况写清楚再提交") }
         Task {
             do {
-                let r = try await APIClient.shared.post("/api/report", ["target": t, "reason": w])
-                self.toast(r.s("message", r.b("ok") ? "举报已提交" : "提交失败"))
+                let r = try await APIClient.shared.post("/api/report", ["kind": k, "target": k == "report" ? t : "", "reason": w])
+                self.toast(r.s("message", r.b("ok") ? "已提交" : "提交失败"))
                 if r.b("ok") { self.loadMyReports() }
             } catch { self.toast(NetMsg.zh(error)) }
         }

@@ -165,11 +165,16 @@
       </div>
 
       <div class="card" id="report-card">
-        <div class="card-title"><h2>举报玩家</h2><span class="side" id="report-sum"></span></div>
-        <input id="f-report-name" type="text" autocapitalize="off" spellcheck="false" placeholder="被举报玩家的游戏 ID">
-        <input id="f-report-why" type="text" autocapitalize="off" spellcheck="false" placeholder="理由（刷屏 / 外挂 / 骂人…）" style="margin-top:8px">
-        <button id="btn-report" class="btn btn-primary btn-block" style="margin-top:10px">提交举报</button>
-        <div class="hint" style="margin-top:8px">管理员在服务器里会收到这条举报，处理结果会显示在下面。</div>
+        <div class="card-title"><h2>反馈</h2><span class="side" id="report-sum"></span></div>
+        <div class="seg" id="report-kind" style="margin-bottom:10px">
+          <button class="seg-btn active" type="button" data-kind="bug">问题反馈</button>
+          <button class="seg-btn" type="button" data-kind="feedback">建议</button>
+          <button class="seg-btn" type="button" data-kind="report">举报玩家</button>
+        </div>
+        <input id="f-report-name" type="text" autocapitalize="off" spellcheck="false" placeholder="被举报玩家的游戏 ID（只在举报玩家时填）">
+        <textarea id="f-report-why" rows="3" placeholder="详细说明：遇到什么问题 / 想加什么功能 / 举报理由（刷屏 外挂 骂人…）" style="margin-top:8px;width:100%;box-sizing:border-box;background:rgba(255,255,255,.06);color:inherit;border:1px solid rgba(255,255,255,.16);border-radius:10px;padding:10px;font:inherit;resize:vertical"></textarea>
+        <button id="btn-report" class="btn btn-primary btn-block" style="margin-top:10px">提交</button>
+        <div class="hint" style="margin-top:8px">提交后会进服务器后台，管理员处理结果和备注会显示在下面。</div>
         <div id="my-reports" style="margin-top:10px"></div>
       </div>
 
@@ -287,11 +292,11 @@
     <section id="page-admin" class="page hidden">
       <div class="card" id="admin-card">
         <div class="card-title"><h2>管理</h2><span class="side" style="color:var(--green)">有权限</span></div>
-        <div class="hint hidden" id="mod-note" style="margin-bottom:10px">协管权限：看在线、看玩家详情、处理举报、禁言与解除禁言（一次最长 30 天）。封禁类处罚要管理员。</div>
+        <div class="hint hidden" id="mod-note" style="margin-bottom:10px">协管权限：看在线、看玩家详情、处理反馈、禁言与解除禁言（一次最长 30 天）。封禁类处罚要管理员。</div>
         <div class="seg" id="admin-tabs" style="margin-bottom:12px">
           <button class="seg-btn active" data-admin="online">在线</button>
           <button class="seg-btn" data-admin="player">玩家</button>
-          <button class="seg-btn" data-admin="report">举报</button>
+          <button class="seg-btn" data-admin="report">反馈</button>
           <button class="seg-btn" data-admin="penalty">惩罚</button>
           <button class="seg-btn" data-admin="fake">假人</button>
           <button class="seg-btn" data-admin="cmd">命令</button>
@@ -489,7 +494,7 @@
         <button class="set-row" id="btn-open-admin" style="border-bottom:0">
           <div>
             <div style="font-weight:600">服务器管理</div>
-            <div class="hint">在线玩家、举报、惩罚、假人、命令</div>
+            <div class="hint">在线玩家、反馈、惩罚、假人、命令</div>
           </div>
           <span class="chev">›</span>
         </button>

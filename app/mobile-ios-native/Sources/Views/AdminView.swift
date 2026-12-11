@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 服务器管理：在线 / 玩家 / 举报 / 惩罚 / 假人 / 控制台。
+/// 服务器管理：在线 / 玩家 / 反馈 / 惩罚 / 假人 / 控制台。
 /// 分段用系统 Picker，列表用系统 List，表单弹层用系统 Form + Picker + TextField。
 struct AdminView: View {
     @EnvironmentObject var store: AppState
@@ -18,7 +18,7 @@ struct AdminView: View {
 
     /// 页签按权限给：假人要 fake 权限，控制台要 su（只有服主）。协管看到前两个。
     private var tabs: [String] {
-        var list = ["玩家", "举报与惩罚"]
+        var list = ["玩家", "反馈与惩罚"]
         if store.canFake { list.append("假人") }
         if store.canManage { list.append("刷怪") }
         if store.canSu { list.append("控制台") }
@@ -66,7 +66,7 @@ struct AdminView: View {
     @ViewBuilder
     private var content: some View {
         if current == "玩家" { playersTab }
-        else if current == "举报与惩罚" { casesTab }
+        else if current == "反馈与惩罚" { casesTab }
         else if current == "假人" { fakesTab }
         else if current == "刷怪" { spawnTab }
         else if current == "控制台" { consoleTab }
@@ -78,7 +78,7 @@ struct AdminView: View {
         case "玩家":
             Task { await store.loadOnline() }
             store.loadStaff()
-        case "举报与惩罚":
+        case "反馈与惩罚":
             store.loadAdminReports()
             store.loadPenalties()
         case "假人":
@@ -210,7 +210,7 @@ struct AdminView: View {
         }
     }
 
-    // MARK: - 举报与惩罚
+    // MARK: - 反馈与惩罚
 
     private var casesTab: some View {
         List {
@@ -235,9 +235,9 @@ struct AdminView: View {
                 .pickerStyle(SegmentedPickerStyle())
             }
 
-            Section(header: Text("举报 · 共 \(store.reportTotal) 条 · 已处理 \(store.reportHandled)")) {
+            Section(header: Text("反馈 · 共 \(store.reportTotal) 条 · 已处理 \(store.reportHandled)")) {
                 if store.adminReports.isEmpty {
-                    Text("没有举报").foregroundColor(DS.muted)
+                    Text("没有反馈").foregroundColor(DS.muted)
                 }
                 ForEach(store.adminReports.indices, id: \.self) { i in
                     reportRow(store.adminReports[i])
@@ -253,9 +253,10 @@ struct AdminView: View {
 
     private func reportRow(_ r: Map) -> some View {
         let handled = r.b("handled")
+        let who = r.s("target")
         return VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Text("#\(r.i("id")) \(r.s("target"))")
+                Text("#\(r.i("id")) \(kindLabel(r))\(who.isEmpty ? "" : " → \(who)")")
                     .font(.system(size: 14, weight: .semibold))
                 Spacer()
                 Text(handled ? "已处理" : "待处理")
@@ -286,6 +287,17 @@ struct AdminView: View {
         .padding(.vertical, 2)
     }
 
+    /// 服务端会带 kindText，缺了就按 kind 本地翻
+    private func kindLabel(_ r: Map) -> String {
+        let t = r.s("kindText")
+        if !t.isEmpty { return t }
+        switch r.s("kind") {
+        case "bug": return "问题反馈"
+        case "feedback": return "建议"
+        default: return "举报"
+        }
+    }
+
     private func penaltyRow(_ p: Map) -> some View {
         let who = p.s("player")
         return HStack {
@@ -307,25 +319,25 @@ struct AdminView: View {
     private func handleSheet(_ row: Map) -> some View {
         NavigationView {
             Form {
-                Section(header: Text("举报 #\(row.i("id")) · \(row.s("target"))")) {
+                Section(header: Text("反馈 #\(row.i("id")) · \(kindLabel(row))\(row.s("target").isEmpty ? "" : " → \(row.s("target"))")")) {
                     Text(row.s("reason"))
-                    Text("举报人：\(row.s("reporter"))").font(.system(size: 12))
+                    Text("提交人：\(row.s("reporter"))").font(.system(size: 12))
                 }
                 Section(header: Text("处理说明（可不填）")) {
                     TextField("比如：已警告、已封禁 3 天", text: $reportNote)
                 }
                 Section {
-                    Button("受理这条举报") {
+                    Button("受理这条") {
                         store.handleReport(op: "accept", id: row.i("id"), note: reportNote)
                         reportSheet = nil
                     }
-                    Button("驳回这条举报") {
+                    Button("驳回这条") {
                         store.handleReport(op: "reject", id: row.i("id"), note: reportNote)
                         reportSheet = nil
                     }
                 }
             }
-            .navigationBarTitle(Text("处理举报"), displayMode: .inline)
+            .navigationBarTitle(Text("处理反馈"), displayMode: .inline)
         }
         .navigationViewStyle(StackNavigationViewStyle())
     }

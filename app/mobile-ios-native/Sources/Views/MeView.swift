@@ -247,24 +247,32 @@ struct MeView: View {
     private var reportCard: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("举报玩家").font(.system(size: 16, weight: .semibold))
+                Text("反馈").font(.system(size: 16, weight: .semibold))
                 Spacer()
-                Text("管理员会在服务器里收到").font(.system(size: 12)).foregroundColor(DS.muted)
+                Text("提交后管理员会在服务器里看到").font(.system(size: 12)).foregroundColor(DS.muted)
             }
-            TextField("被举报玩家的游戏 ID", text: $reportTarget)
-                .padding(.horizontal, 14).padding(.vertical, 13)
-                .background(DS.chip)
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .autocapitalization(.none)
-                .disableAutocorrection(true)
-            TextField("理由（刷屏 / 外挂 / 骂人…）", text: $reportReason)
+            Picker("", selection: $store.reportKind) {
+                Text("问题反馈").tag("bug")
+                Text("建议").tag("feedback")
+                Text("举报玩家").tag("report")
+            }
+            .pickerStyle(SegmentedPickerStyle())
+            if store.reportKind == "report" {
+                TextField("被举报玩家的游戏 ID", text: $reportTarget)
+                    .padding(.horizontal, 14).padding(.vertical, 13)
+                    .background(DS.chip)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .autocapitalization(.none)
+                    .disableAutocorrection(true)
+            }
+            TextField(reportPlaceholder, text: $reportReason)
                 .padding(.horizontal, 14).padding(.vertical, 13)
                 .background(DS.chip)
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             Button {
-                store.submitReport(target: reportTarget, reason: reportReason)
+                store.submitReport(kind: store.reportKind, target: reportTarget, reason: reportReason)
             } label: {
-                Text("提交举报")
+                Text(reportButtonTitle)
                     .font(.system(size: 15, weight: .semibold))
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 12)
@@ -275,13 +283,13 @@ struct MeView: View {
 
             if !store.myReports.isEmpty {
                 Divider().background(DS.cardLine)
-                Text("我提交的举报").font(.system(size: 13, weight: .semibold))
+                Text("我提交的记录").font(.system(size: 13, weight: .semibold))
                 ForEach(store.myReports.prefix(6).indices, id: \.self) { i in
                     let r = store.myReports[i]
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(alignment: .top, spacing: 8) {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("#\(r.i("id")) \(r.s("target", "-"))")
+                                Text("#\(r.i("id")) \(kindText(r))\(r.s("target").isEmpty ? "" : " → \(r.s("target"))")")
                                     .font(.system(size: 13.5, weight: .medium))
                                 Text(r.s("reason")).font(.system(size: 11.5)).foregroundColor(DS.muted)
                             }
@@ -300,6 +308,32 @@ struct MeView: View {
         .padding(16)
         .background(DS.card)
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+    }
+
+    private var reportPlaceholder: String {
+        switch store.reportKind {
+        case "report": return "举报理由（刷屏 / 外挂 / 骂人…）"
+        case "feedback": return "想加什么功能 / 哪里可以做得更好？"
+        default: return "遇到了什么问题？在做什么的时候出现的？"
+        }
+    }
+
+    private var reportButtonTitle: String {
+        switch store.reportKind {
+        case "report": return "提交举报"
+        case "feedback": return "提交建议"
+        default: return "提交问题"
+        }
+    }
+
+    private func kindText(_ r: Map) -> String {
+        let t = r.s("kindText")
+        if !t.isEmpty { return t }
+        switch r.s("kind") {
+        case "bug": return "问题反馈"
+        case "feedback": return "建议"
+        default: return "举报"
+        }
     }
 
     private func reportState(_ r: Map) -> String {

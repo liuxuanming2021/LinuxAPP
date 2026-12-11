@@ -32,7 +32,7 @@
     chat: ['社交', '公屏 / 队伍频道 / 队伍'],
     shop: ['线上商店', '点卷 / 金币直接买'],
     title: ['头衔', 'LinuxTitle'],
-    admin: ['服务器管理', '玩家 / 举报 / 惩罚 / 假人 / 命令'],
+    admin: ['服务器管理', '玩家 / 反馈 / 惩罚 / 假人 / 命令'],
     more: ['更多', '设置 / 接口地址 / 关于'],
     pdetail: ['玩家详情', ''],
     servers: ['软件链接配置', '多服务器（Beta）'],
@@ -63,6 +63,7 @@
     chatTimer: 0,
     adminTab: 'player',
     reportFilter: 'all',
+    reportKind: 'bug',
     needVerify: false,
     cmdCatalog: null,
     cmdGroup: '',
@@ -860,7 +861,7 @@
       if (c.mute === true) bits.push('禁言 / 解除禁言' + (state.moderatorOnly ? '（一次最长 30 天）' : ''));
       if (c.ban === true) bits.push('封禁类处罚');
       if (c.fake === true) bits.push('假人管理');
-      note.textContent = '你的管理权限：看在线与玩家详情、处理举报' +
+      note.textContent = '你的管理权限：看在线与玩家详情、处理反馈' +
         (bits.length ? '、' + bits.join('、') : '') + '。' +
         (c.config === true ? '' : '插件配置只有服主能改。');
       note.classList.toggle('hidden', !state.canManage || state.role === 'owner' || c.ban === true);
@@ -1511,7 +1512,7 @@
     if (state.adminTab === 'su' && !(state.su && on)) setAdminTab('online');
     // 管理页副标题只写这个人真的能用的标签
     var c = state.caps || {};
-    var subs = ['在线', '玩家', '举报'];
+    var subs = ['在线', '玩家', '反馈'];
     if (c.mute === true || c.ban === true) subs.push('惩罚');
     if (c.fake === true) subs.push('假人');
     if (state.su) subs.push('命令');
@@ -1617,7 +1618,13 @@
     }).join('');
   }
 
-  /** 我的举报：提交后直接在这张卡里看处理结果 */
+  /** 我的反馈：举报 / 问题反馈 / 建议 都在这张卡里看处理结果 */
+  function kindLabel(k) {
+    if (k === 'bug') return '问题反馈';
+    if (k === 'feedback') return '建议';
+    return '举报';
+  }
+
   function loadMyReports() {
     var box = $('my-reports');
     if (!box) return;
@@ -1627,7 +1634,7 @@
       var pending = list.filter(function (x) { return !x.handled; }).length;
       if ($('report-sum')) $('report-sum').textContent = list.length ? (list.length + ' 条 · 待处理 ' + pending) : '';
       if (!list.length) {
-        box.innerHTML = '<p class="empty">还没有举报记录</p>';
+        box.innerHTML = '<p class="empty">还没有提交过</p>';
         return;
       }
       box.innerHTML = list.slice(0, 8).map(function (x) {
@@ -1640,20 +1647,46 @@
         var note = x.handled && (x.handler || x.note)
           ? '<div class="sub">处理：' + esc(x.handler || '管理员') + (x.note ? ' · ' + esc(x.note) : '') + '</div>'
           : '';
-        return '<div class="list-item"><div class="main"><div class="row-head"><b>#' + x.id + ' ' + esc(x.target) + '</b>' + tag + '</div>' +
-          '<div class="sub">' + esc(x.reason || '未填写理由') + '</div>' + note + '</div></div>';
+        var kind = x.kindText || kindLabel(x.kind);
+        var who = x.target ? ' → ' + esc(x.target) : '';
+        return '<div class="list-item"><div class="main"><div class="row-head"><b>#' + x.id + ' ' + esc(kind) + who + '</b>' + tag + '</div>' +
+          '<div class="sub">' + esc(x.reason || '未填写内容') + '</div>' + note + '</div></div>';
       }).join('');
-    }).catch(function () { box.innerHTML = '<p class="empty">读不到举报记录</p>'; });
+    }).catch(function () { box.innerHTML = '<p class="empty">读不到反馈记录</p>'; });
+  }
+
+  function setReportKind(k) {
+    state.reportKind = k;
+    var box = $('report-kind');
+    if (box) {
+      Array.prototype.forEach.call(box.querySelectorAll('[data-kind]'), function (b) {
+        b.classList.toggle('active', b.getAttribute('data-kind') === k);
+      });
+    }
+    var name = $('f-report-name');
+    if (name) {
+      name.classList.toggle('hidden', k !== 'report');
+      if (k !== 'report') name.value = '';
+    }
+    var why = $('f-report-why');
+    if (why) {
+      why.placeholder = k === 'report'
+        ? '举报理由（刷屏 / 外挂 / 骂人…）'
+        : (k === 'bug' ? '遇到了什么问题？在做什么的时候出现的？' : '想加什么功能 / 哪里可以做得更好？');
+    }
+    var btn = $('btn-report');
+    if (btn) btn.textContent = k === 'report' ? '提交举报' : (k === 'bug' ? '提交问题' : '提交建议');
   }
 
   function submitReport() {
+    var kind = state.reportKind || 'bug';
     var name = ($('f-report-name').value || '').trim();
     var why = ($('f-report-why').value || '').trim();
-    if (!name) { toast('先写要举报谁'); return; }
-    if (!why) { toast('写一下举报理由'); return; }
-    api('/api/report', { body: { target: name, reason: why } }).then(function (r) {
+    if (kind === 'report' && !name) { toast('先写要举报谁'); return; }
+    if (!why) { toast(kind === 'report' ? '写一下举报理由' : '把情况写清楚再提交'); return; }
+    api('/api/report', { body: { kind: kind, target: kind === 'report' ? name : '', reason: why } }).then(function (r) {
       var d = r.data || {};
-      toast(d.message || (d.ok ? '举报已提交' : '提交失败'));
+      toast(d.message || (d.ok ? '已提交' : '提交失败'));
       if (d.ok) {
         $('f-report-name').value = '';
         $('f-report-why').value = '';
@@ -3085,7 +3118,7 @@
 
       var reps = d.reports || [];
       if (reps.length) {
-        html += '<div class="hint" style="margin-top:10px">最近被举报：</div>' + reps.slice(0, 5).map(function (x) {
+        html += '<div class="hint" style="margin-top:10px">最近被反馈：</div>' + reps.slice(0, 5).map(function (x) {
           return '<div class="list-item"><div class="main"><b>#' + x.id + ' ' + esc(x.reason) + '</b>' +
             '<div class="sub">' + esc(x.reporter) + ' · ' + (x.handled ? '已处理' : '待处理') + '</div></div></div>';
         }).join('');
@@ -3142,12 +3175,13 @@
       var pendingN = (d.count || 0) - handledN;
       $('report-count').textContent = (d.count || 0)
         ? ((d.count || 0) + ' 条 · 待处理 ' + pendingN + ' · 已处理 ' + handledN)
-        : '还没有举报记录';
+        : '还没有反馈记录';
       renderReportTabs(filter);
       $('report-list').innerHTML = list.length ? list.map(function (x) {
         var t = new Date(x.time || Date.now());
         var done = !!x.handled;
-        var head = '<div class="sub">举报人 ' + esc(x.reporter) + ' · ' + pad(t.getMonth() + 1) + '-' +
+        var kind = x.kindText || kindLabel(x.kind);
+        var head = '<div class="sub">' + esc(kind) + ' · 来自 ' + esc(x.reporter) + ' · ' + pad(t.getMonth() + 1) + '-' +
           pad(t.getDate()) + ' ' + pad(t.getHours()) + ':' + pad(t.getMinutes()) + '</div>';
         var tail = done
           ? ('<div class="sub">处理：' + esc(x.result === 'reject' ? '驳回' : '受理') +
@@ -3157,11 +3191,11 @@
              '<button class="seg-btn" data-rep="reject" data-id="' + x.id + '">驳回</button>' +
              '</div>');
         return '<div class="list-item" style="align-items:flex-start"><div class="main">' +
-          '<b>#' + x.id + ' ' + esc(x.target) + (done ? ' <span class="tag">已处理</span>' : '') + '</b>' +
+          '<b>#' + x.id + ' ' + esc(x.target || x.reason || '') + (done ? ' <span class="tag">已处理</span>' : '') + '</b>' +
           '<div class="sub">' + esc(plain(x.reason || '')) + '</div>' + head + tail +
           '</div></div>';
       }).join('') : '<p class="empty">' +
-        (filter === 'handled' ? '还没有已处理的举报' : (filter === 'pending' ? '没有待处理的举报' : '还没有举报记录')) +
+        (filter === 'handled' ? '还没有已处理的反馈' : (filter === 'pending' ? '没有待处理的反馈' : '还没有反馈记录')) +
         '</p>';
     }).catch(function (e) { $('report-list').innerHTML = '<p class="empty">' + esc(e.message) + '</p>'; });
   }
@@ -3472,6 +3506,14 @@
     });
     $('btn-title-off').addEventListener('click', function () { equipTitle(''); });
     $('btn-report').addEventListener('click', submitReport);
+    var kindBox = $('report-kind');
+    if (kindBox) {
+      kindBox.addEventListener('click', function (ev) {
+        var b = ev.target.closest ? ev.target.closest('[data-kind]') : null;
+        if (b) setReportKind(b.getAttribute('data-kind'));
+      });
+      setReportKind(state.reportKind || 'bug');
+    }
     $('btn-pdetail-back').addEventListener('click', function () {
       state.detailSeq = (state.detailSeq || 0) + 1;   // 作废还没回来的详情请求
       var back = state.detailFrom || state.lastAdminTab || 'online';

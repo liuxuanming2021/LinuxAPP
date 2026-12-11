@@ -39,7 +39,7 @@ struct MoreView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 VStack(alignment: .leading, spacing: 3) {
                     Text("服务器管理").font(.system(size: 15, weight: .semibold)).foregroundColor(DS.text)
-                    Text("在线玩家、举报、惩罚、假人、命令").font(.system(size: 12)).foregroundColor(DS.muted)
+                    Text("在线玩家、反馈、惩罚、假人、命令").font(.system(size: 12)).foregroundColor(DS.muted)
                 }
                 Spacer()
                 Image(systemName: "chevron.right")
