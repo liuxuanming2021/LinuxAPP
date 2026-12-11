@@ -4,7 +4,7 @@
 
   var DEFAULT_SERVER = 'https://api.nalxer.top:49283';
 
-  var APP_VERSION = '26.13.89';
+  var APP_VERSION = '26.13.90';
   var DOWNLOAD_URL = 'https://nalxer.top/download.html';
   var TERMS_URL = 'https://nalxer.top/terms.html';
 
@@ -452,7 +452,7 @@
     opts = opts || {};
     var url = state.server + path;
     var headers = { 'Accept': 'application/json' };
-    headers['X-App-Version'] = APP_VERSION;
+    headers['X-Client'] = 'Linalux/' + APP_VERSION;
     if (opts.body != null) headers['Content-Type'] = 'application/json';
     if (state.token) headers['Authorization'] = 'Bearer ' + state.token;
     var useEnc = CRYPTO_SESSION.ready && !!CRYPTO_SESSION.id;
