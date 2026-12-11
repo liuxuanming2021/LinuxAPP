@@ -11,6 +11,11 @@ extension AppState {
     func toast(_ text: String) {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return }
+        // 普通玩家没有 /api/admin/* 权限：这种拒绝不弹给用户，顺手把管理入口关掉
+        if t.contains("没有管理权限") {
+            if canManage { onMain { self.caps["view"] = false } }
+            return
+        }
         onMain {
             self.toastText = t
             self.toastSeq += 1
