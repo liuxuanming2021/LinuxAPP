@@ -4,7 +4,7 @@
 
   var DEFAULT_SERVER = 'https://api.nalxer.top:49283';
 
-  var APP_VERSION = '26.13.89';
+  var APP_VERSION = '26.13.90';
   var DOWNLOAD_URL = 'https://nalxer.top/download.html';
   var TERMS_URL = 'https://nalxer.top/terms.html';
 
@@ -3087,6 +3087,13 @@
       Object.keys(pmap).forEach(function (k) {
         if (pmap[k]) penalties.push(k);
       });
+      function penLabel(key) {
+        if (key && key.indexOf('banworld:') === 0) {
+          var g = key.substring(10);
+          return '禁入' + ({ survival: '粘液世界', mcworld: '纯净世界', hub: '主城（hub）', lost_xland: 'LostXland' }[g] || g);
+        }
+        return { banmsg: '禁言', banmove: '禁移动', banblock: '禁破坏', banall: '全部惩罚', all: '全部惩罚', ban: '封禁' }[key] || key;
+      }
 
       var html = '<div class="card" style="margin:0"><div class="card-title"><h2>' + esc(p.name) + '</h2>' +
         '<span class="side">' + (penalties.length ? '在惩罚中：' + esc(penalties.join(' / ')) : '没有惩罚') + '</span></div>' +
@@ -3114,7 +3121,33 @@
           return '<button class="seg-btn" data-unpen="' + k[0] + '">' + (short[k[0]] || ('解除' + k[1])) + '</button>';
         }).join('') +
         '</div>' +
-        (penalties.length ? '<div class="hint" style="margin-top:8px">生效中：' + esc(penalties.join(' / ')) + '</div>' : '');
+        (penalties.length ? '<div class="hint" style="margin-top:8px">生效中：' + esc(penalties.map(penLabel).join(' / ')) + '</div>' : '');
+
+      if (caps.ban === true) {
+        html += '<div class="hint" style="margin-top:12px">禁止进入世界（分钟数留空 = 永久，进入时直接遣返主城）</div>' +
+          '<div class="seg" style="margin-top:6px">' +
+          '<button class="seg-btn" data-penworld="survival">禁入粘液世界</button>' +
+          '<button class="seg-btn" data-penworld="mcworld">禁入纯净世界</button>' +
+          '<button class="seg-btn" data-penworld="hub">禁入主城</button>' +
+          '<button class="seg-btn" data-penworld="lost_xland">禁入LostXland</button>' +
+          '</div>';
+        var worldPens = penalties.filter(function (k) { return k.indexOf('banworld:') === 0; });
+        if (worldPens.length) {
+          html += '<div class="hint" style="margin-top:8px">生效中的世界禁入：</div>' + worldPens.map(function (k) {
+            var rec = pmap[k] || {};
+            return '<div class="list-item"><div class="main"><b>' + esc(penLabel(k)) + '</b>' +
+              '<div class="sub">' + esc(plain(rec.reason || '')) + ' · 到期 ' + esc(rec.expire || '永久') + '</div></div>' +
+              '<button class="btn btn-mini" data-unpen="' + esc(k) + '">解除</button></div>';
+          }).join('');
+        }
+      }
+      if (state.canManage && !state.moderatorOnly) {
+        html += '<div class="hint" style="margin-top:12px">充值（立即到账并广播）</div>' +
+          '<div class="seg" style="margin-top:6px">' +
+          '<button class="seg-btn" data-recharge="coins">充值金币</button>' +
+          '<button class="seg-btn" data-recharge="points">充值点卷</button>' +
+          '</div>';
+      }
 
       var reps = d.reports || [];
       if (reps.length) {
@@ -3225,9 +3258,16 @@
       var list = d.penalties || [];
       $('penalty-count').textContent = list.length ? list.length + ' 条' : '没有生效中的惩罚';
       var CN = { banmsg: '禁言', banmove: '禁移动', banblock: '禁破坏', banall: '全部惩罚' };
+      function plabel(t) {
+        if (t && t.indexOf('banworld:') === 0) {
+          var g = t.substring(10);
+          return '禁入' + ({ survival: '粘液世界', mcworld: '纯净世界', hub: '主城（hub）', lost_xland: 'LostXland' }[g] || g);
+        }
+        return CN[t] || t;
+      }
       $('penalty-list').innerHTML = list.length ? list.map(function (x) {
         return '<div class="list-item"><div class="main"><b>' + esc(x.player) + '</b>' +
-          '<div class="sub">' + esc(CN[x.type] || x.type) + ' · ' + esc(plain(x.reason || '')) + '</div>' +
+          '<div class="sub">' + esc(plabel(x.type)) + ' · ' + esc(plain(x.reason || '')) + '</div>' +
           '<div class="sub">到期 ' + esc(x.expire || '—') + ' · 执行人 ' + esc(x.operator || '—') + '</div></div>' +
           '<button class="btn btn-mini" data-release="' + esc(x.type) + '" data-who="' + esc(x.player) + '">解除</button></div>';
       }).join('') : '<p class="empty">现在没有生效中的惩罚</p>';
@@ -3644,7 +3684,7 @@
     $('btn-fake-add').addEventListener('click', fakeAdd);
 
     document.addEventListener('click', function (ev) {
-      var t = ev.target.closest ? ev.target.closest('[data-manage],[data-detail],[data-rep],[data-release],[data-pen],[data-unpen],[data-ban],[data-fake-remove],[data-fake-respawn],[data-fake-set],[data-fake-toggle],[data-report-tab],[data-tact]') : null;
+      var t = ev.target.closest ? ev.target.closest('[data-manage],[data-detail],[data-rep],[data-release],[data-pen],[data-unpen],[data-ban],[data-penworld],[data-recharge],[data-fake-remove],[data-fake-respawn],[data-fake-set],[data-fake-toggle],[data-report-tab],[data-tact]') : null;
       if (!t) return;
       if (t.hasAttribute('data-fake-set')) {
         fakeSet(t.getAttribute('data-fake-set'), t.getAttribute('data-value'));
@@ -3664,6 +3704,37 @@
         var w0 = state.detailName || '';
         if (!w0) { toast('先选一个玩家'); return; }
         releasePenalty(t.getAttribute('data-unpen'), w0);
+        return;
+      }
+      if (t.hasAttribute('data-penworld')) {
+        var w1 = state.detailName || '';
+        if (!w1) { toast('先选一个玩家'); return; }
+        var grp = t.getAttribute('data-penworld');
+        var lw = { survival: '粘液世界', mcworld: '纯净世界', hub: '主城', lost_xland: 'LostXland' }[grp] || grp;
+        var mw = prompt('禁止 ' + w1 + ' 进入「' + lw + '」多少分钟？（留空 = 永久）', '');
+        if (mw === null) return;
+        var mnum = parseInt(mw, 10);
+        if (isNaN(mnum) || mnum < 0) mnum = 0;
+        var rw = prompt('原因（可留空）', '禁止进入世界');
+        if (rw === null) return;
+        applyPenalty('banworld:' + grp, w1, mnum, rw || '');
+        return;
+      }
+      if (t.hasAttribute('data-recharge')) {
+        var cur = t.getAttribute('data-recharge');
+        var w2 = state.detailName || '';
+        if (!w2) { toast('先选一个玩家'); return; }
+        var label2 = cur === 'points' ? '点卷' : '金币';
+        var amt = prompt('给 ' + w2 + ' 充值多少' + label2 + '？', '100');
+        if (amt === null) return;
+        var num = Number(String(amt).trim());
+        if (!String(amt).trim() || isNaN(num) || num <= 0) { toast('数量必须大于 0'); return; }
+        if (cur === 'points' && Math.floor(num) !== num) { toast('点卷数量必须是整数'); return; }
+        api('/api/admin/recharge', { body: { name: w2, currency: cur, amount: num } }).then(function (r) {
+          var d = r.data || {};
+          toast(d.message || (d.ok ? '充值成功' : '充值失败'));
+          if (d.ok) playerDetail(w2, true);
+        }).catch(function (e) { toast(e.message); });
         return;
       }
       if (t.hasAttribute('data-manage')) { playerDetail(t.getAttribute('data-manage')); }

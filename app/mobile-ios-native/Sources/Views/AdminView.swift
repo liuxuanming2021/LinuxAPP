@@ -598,6 +598,8 @@ struct PlayerDetailSheet: View {
 
     @State private var showPenalty = false
     @State private var showBan = false
+    @State private var showWorldBan = false
+    @State private var showRecharge = false
     @State private var banReason = ""
     @State private var banMinutes = ""
 
@@ -647,6 +649,15 @@ struct PlayerDetailSheet: View {
                     if store.canBan {
                         Button(store.detail.b("banned") ? "解封这个玩家" : "封禁这个玩家") { showBan = true }
                             .font(.system(size: 15))
+                        Button("禁止进入世界") { showWorldBan = true }
+                            .font(.system(size: 15))
+                    }
+                }
+
+                if store.canManage && !store.isModeratorOnly {
+                    Section(header: Text("充值")) {
+                        Button("充值金币") { showRecharge = true }
+                            .font(.system(size: 15))
                     }
                 }
 
@@ -677,6 +688,12 @@ struct PlayerDetailSheet: View {
         .sheet(isPresented: $showPenalty) {
             PenaltySheet(name: name).environmentObject(self.store)
         }
+        .sheet(isPresented: $showWorldBan) {
+            WorldBanSheet(name: name).environmentObject(self.store)
+        }
+        .sheet(isPresented: $showRecharge) {
+            RechargeSheet(name: name).environmentObject(self.store)
+        }
         .sheet(isPresented: $showBan) {
             NavigationView {
                 Form {
@@ -706,7 +723,10 @@ struct PlayerDetailSheet: View {
     }
 
     private var activePenaltyKeys: [String] {
-        ["banmsg", "banmove", "banblock", "all"].filter { store.detailPenalties.b($0) }
+        let base = ["banmsg", "banmove", "banblock", "all"].filter { store.detailPenalties[$0] != nil }
+        let worlds = ["survival", "mcworld", "hub", "lost_xland"].map { "banworld:" + $0 }
+            .filter { store.detailPenalties[$0] != nil }
+        return base + worlds
     }
 
     private func penaltyName(_ t: String) -> String { penaltyTitle(t) }
@@ -808,6 +828,11 @@ struct PenaltySheet: View {
 
 /// 惩罚类型的英文 key → 中文
 func penaltyTitle(_ t: String) -> String {
+    if t.hasPrefix("banworld:") {
+        let g = String(t.dropFirst("banworld:".count))
+        let names = ["survival": "粘液世界", "mcworld": "纯净世界", "hub": "主城（hub）", "lost_xland": "LostXland"]
+        return "禁止进入" + (names[g] ?? g)
+    }
     switch t {
     case "banmsg": return "禁言"
     case "banmove": return "禁止移动"
@@ -815,6 +840,109 @@ func penaltyTitle(_ t: String) -> String {
     case "all": return "全部限制"
     case "ban": return "封禁"
     default: return t
+    }
+}
+
+// MARK: - 禁止进入世界表单
+
+struct WorldBanSheet: View {
+    @EnvironmentObject var store: AppState
+    @Environment(\.presentationMode) var presentation
+    let name: String
+
+    @State private var world = "survival"
+    @State private var minutes = ""
+    @State private var reason = "禁止进入世界"
+
+    private var minuteValue: Int {
+        let s = minutes.trimmingCharacters(in: .whitespaces)
+        if s.isEmpty { return 0 }
+        return Int(s) ?? -1
+    }
+    private var valid: Bool {
+        if store.isModeratorOnly { return minuteValue >= 1 && minuteValue <= 43200 }
+        return minuteValue == 0 || (minuteValue >= 1 && minuteValue <= 43200)
+    }
+
+    var body: some View {
+        NavigationView {
+            Form {
+                Section(header: Text("禁止 \(name) 进入世界")) {
+                    Picker("世界", selection: $world) {
+                        Text("粘液世界").tag("survival")
+                        Text("纯净世界").tag("mcworld")
+                        Text("主城（hub）").tag("hub")
+                        Text("LostXland").tag("lost_xland")
+                    }
+                    HStack {
+                        Text("时长（分钟）")
+                        Spacer()
+                        TextField("留空 = 永久", text: $minutes)
+                            .keyboardType(.numberPad)
+                            .multilineTextAlignment(.trailing)
+                            .frame(width: 120)
+                    }
+                    TextField("原因", text: $reason)
+                }
+                Section(footer: Text(store.isModeratorOnly
+                    ? "协管只能填 1~43200 分钟（最长 30 天）。"
+                    : "分钟数留空 = 永久。被禁止的玩家无论是传送、res tp 还是插件传送，进入后都会被遣返主城并全屏提示。")) {
+                    Button("确定禁止") {
+                        store.penalty(op: "apply", type: "banworld:" + world, name: name,
+                                      minutes: minuteValue,
+                                      reason: reason.isEmpty ? "禁止进入世界" : reason)
+                        presentation.wrappedValue.dismiss()
+                    }
+                    .disabled(!valid)
+                }
+            }
+            .navigationBarTitle(Text("禁止进入世界"), displayMode: .inline)
+            .navigationBarItems(trailing: Button("取消") { presentation.wrappedValue.dismiss() })
+        }
+        .navigationViewStyle(StackNavigationViewStyle())
+    }
+}
+
+// MARK: - 玩家充值表单
+
+struct RechargeSheet: View {
+    @EnvironmentObject var store: AppState
+    @Environment(\.presentationMode) var presentation
+    let name: String
+
+    @State private var currency = "coins"
+    @State private var amount = "100"
+
+    private var amountValue: Double { Double(amount.trimmingCharacters(in: .whitespaces)) ?? 0 }
+    private var valid: Bool {
+        if amountValue <= 0 { return false }
+        if currency == "points" && amountValue != amountValue.rounded() { return false }
+        return true
+    }
+
+    var body: some View {
+        NavigationView {
+            Form {
+                Section(header: Text("给 \(name) 充值")) {
+                    Picker("货币", selection: $currency) {
+                        Text("金币（eco give）").tag("coins")
+                        Text("点卷（p give）").tag("points")
+                    }
+                    TextField("数量", text: $amount)
+                        .keyboardType(.decimalPad)
+                }
+                Section(footer: Text("充值成功后该玩家会收到到账提示广播；点卷数量必须是整数。")) {
+                    Button("确认充值") {
+                        store.recharge(name, currency: currency, amount: amountValue)
+                        presentation.wrappedValue.dismiss()
+                    }
+                    .disabled(!valid)
+                }
+            }
+            .navigationBarTitle(Text("充值"), displayMode: .inline)
+            .navigationBarItems(trailing: Button("取消") { presentation.wrappedValue.dismiss() })
+        }
+        .navigationViewStyle(StackNavigationViewStyle())
     }
 }
 

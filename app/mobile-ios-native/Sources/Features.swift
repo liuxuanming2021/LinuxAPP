@@ -308,6 +308,20 @@ extension AppState {
         }
     }
 
+    // MARK: - 管理：玩家充值（金币 / 点卷）
+
+    func recharge(_ name: String, currency: String, amount: Double) {
+        Task {
+            do {
+                let r = try await APIClient.shared.post("/api/admin/recharge", [
+                    "name": name, "currency": currency, "amount": amount
+                ])
+                self.toast(r.s("message", r.b("ok") ? "充值成功" : "充值失败"))
+                if r.b("ok") { self.loadPlayerDetail(name) }
+            } catch { self.toast(NetMsg.zh(error)) }
+        }
+    }
+
     // MARK: - 管理：假人设置（gamemode / invulnerable）
 
     private func fakeSet(key: String, value: String) {
