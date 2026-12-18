@@ -2,7 +2,10 @@ package top.nalxer.app;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.Intent;
+import android.content.res.ColorStateList;
 import android.graphics.Color;
+import android.net.Uri;
 import android.graphics.Typeface;
 import android.text.Editable;
 import android.text.InputType;
@@ -12,7 +15,10 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -55,77 +61,208 @@ public final class Screens {
     // 登录
     // =====================================================================
     public static View login(Activity a) {
-        LinearLayout root = page();
-        root.setGravity(Gravity.CENTER_HORIZONTAL);
-        root.setPadding(Ui.dp(22), Ui.dp(48), Ui.dp(22), Ui.dp(24));
+        LinearLayout root = Ui.col();
+        root.setPadding(Ui.dp(20), Ui.dp(20), Ui.dp(20), Ui.dp(20));
 
-        TextView logo = Ui.tv("L", 30, Color.WHITE, true, Gravity.CENTER);
-        logo.setBackground(Ui.round(Ui.accent(), 22));
-        root.addView(logo, new LinearLayout.LayoutParams(Ui.dp(76), Ui.dp(76)));
-        TextView title = Ui.title("LinuxAPP", 26);
-        gap(root, title, 14);
-        TextView sub = Ui.small("服务器玩家 App · 原生安卓版");
-        gap(root, sub, 4);
+        // 顶部留白 40dp（对齐 iOS LoginView 的 Spacer）
+        root.addView(Ui.spacer(40));
 
-        LinearLayout card = Ui.card(16);
-        gap(root, card, 22);
-        card.setLayoutParams(Ui.match());
-        card.addView(Ui.label("账号 / 玩家名"));
-        final EditText nm = Ui.edit("你的游戏名字", "");
-        gap(card, nm, 6);
-        gap(card, Ui.label("密码"), 12);
-        final EditText pw = Ui.edit("密码", "", true, false);
-        gap(card, pw, 6);
+        // 84x84 白色圆角标志容器 + 66x66 AppMark（与 iOS 原生版同一套资源）
+        FrameLayout logoBox = new FrameLayout(a);
+        logoBox.setBackground(Ui.round(Color.WHITE, 20));
+        logoBox.setElevation(Ui.dp(8));
+        ImageView mark = new ImageView(a);
+        mark.setImageResource(R.drawable.app_mark);
+        mark.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        logoBox.addView(mark, new FrameLayout.LayoutParams(Ui.dp(66), Ui.dp(66), Gravity.CENTER));
+        LinearLayout.LayoutParams boxLp = new LinearLayout.LayoutParams(Ui.dp(84), Ui.dp(84));
+        boxLp.gravity = Gravity.CENTER_HORIZONTAL;
+        logoBox.setLayoutParams(boxLp);
+        gap(root, logoBox, 18);
+
+        // LinuxAPP + 副标题（居中）
+        LinearLayout brand = Ui.col();
+        brand.setGravity(Gravity.CENTER_HORIZONTAL);
+        brand.setLayoutParams(Ui.match());
+        TextView title = Ui.tv("LinuxAPP", 26, Ui.text(), true, Gravity.CENTER);
+        LinearLayout.LayoutParams tlp = Ui.wrap();
+        tlp.gravity = Gravity.CENTER_HORIZONTAL;
+        brand.addView(title, tlp);
+        TextView sub = Ui.tv("服务器数据 · 手机版", 13, Ui.muted(), false, Gravity.CENTER);
+        LinearLayout.LayoutParams slp = Ui.wrap();
+        slp.gravity = Gravity.CENTER_HORIZONTAL;
+        slp.topMargin = Ui.dp(4);
+        brand.addView(sub, slp);
+        gap(root, brand, 18);
+
+        // 三个 LabeledField：服务器接口 / 游戏 ID / 密码
+        LinearLayout fields = Ui.col();
+        fields.setLayoutParams(Ui.match());
+        final EditText server = loginField(fields, "服务器接口", "https://服务器IP:49283", Store.serverText, false, true, true);
+        final EditText nm = loginField(fields, "游戏 ID", "你在服务器里的名字", Store.loginName, false, false, false);
+        final EditText pw = loginField(fields, "密码", "进游戏用的那个密码", Store.loginPass, true, false, false);
+        gap(root, fields, 18);
+
+        server.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int a0, int b0, int c0) {}
+            public void onTextChanged(CharSequence s, int a0, int b0, int c0) {}
+            public void afterTextChanged(Editable e) { Store.serverText = e.toString(); }
+        });
+        nm.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int a0, int b0, int c0) {}
+            public void onTextChanged(CharSequence s, int a0, int b0, int c0) {}
+            public void afterTextChanged(Editable e) { Store.loginName = e.toString(); }
+        });
+        pw.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int a0, int b0, int c0) {}
+            public void onTextChanged(CharSequence s, int a0, int b0, int c0) {}
+            public void afterTextChanged(Editable e) { Store.loginPass = e.toString(); }
+        });
+
+        // 用户协议：必须勾选；点击《用户协议》用系统浏览器打开官网协议页
+        LinearLayout agreeRow = Ui.row();
+        agreeRow.setGravity(Gravity.TOP);
+        agreeRow.setPadding(Ui.dp(2), 0, Ui.dp(2), 0);
+        final CheckBox cb = new CheckBox(a);
+        cb.setText("");
+        cb.setChecked(Store.loginAgreed);
+        cb.setPadding(0, 0, 0, 0);
+        cb.setMinWidth(0); cb.setMinimumWidth(0);
+        cb.setMinHeight(0); cb.setMinimumHeight(0);
+        int[][] tintStates = new int[][]{ new int[]{ android.R.attr.state_checked }, new int[]{} };
+        cb.setButtonTintList(new ColorStateList(tintStates, new int[]{ Ui.accent(), Ui.muted() }));
+        agreeRow.addView(cb, Ui.wrap());
+        LinearLayout agreeText = Ui.row();
+        agreeText.setGravity(Gravity.CENTER_VERTICAL);
+        agreeText.addView(Ui.tv("我已阅读并同意", 13, Ui.text2()));
+        TextView terms = Ui.tv("《用户协议》", 13, Ui.accent(), true);
+        terms.setPadding(Ui.dp(1), 0, 0, 0);
+        terms.setClickable(true);
+        terms.setOnClickListener(v -> openUrl(a, "https://nalxer.top/terms.html"));
+        agreeText.addView(terms);
+        LinearLayout.LayoutParams atLp = Ui.wrap();
+        atLp.leftMargin = Ui.dp(4);
+        atLp.topMargin = Ui.dp(5);
+        agreeRow.addView(agreeText, atLp);
+        agreeRow.setLayoutParams(Ui.match());
+        gap(root, agreeRow, 18);
+
+        // 登录主按钮
+        final Button loginBtn = Ui.btn(Store.busy ? "登录中…" : "登录", Ui.accent(), Color.WHITE);
+        loginBtn.setTextSize(16);
+        loginBtn.setPadding(Ui.dp(14), Ui.dp(14), Ui.dp(14), Ui.dp(14));
+        loginBtn.setBackground(Ui.round(Ui.accent(), 14));
+        loginBtn.setLayoutParams(Ui.match());
+        loginBtn.setEnabled(Store.loginAgreed && !Store.busy);
+        loginBtn.setAlpha(Store.loginAgreed ? 1f : 0.55f);
+        gap(root, loginBtn, 18);
+
+        cb.setOnCheckedChangeListener((v, checked) -> {
+            Store.loginAgreed = checked;
+            loginBtn.setEnabled(checked && !Store.busy);
+            loginBtn.setAlpha(checked ? 1f : 0.55f);
+        });
+
+        // 测试连接（整宽卡片色按钮）
+        Button testBtn = Ui.btn("测试连接", Ui.card(), Ui.text());
+        testBtn.setTextSize(16);
+        testBtn.setTypeface(Typeface.DEFAULT);
+        testBtn.setPadding(Ui.dp(14), Ui.dp(12), Ui.dp(14), Ui.dp(12));
+        testBtn.setBackground(Ui.round(Ui.card(), 14));
+        testBtn.setLayoutParams(Ui.match());
+        gap(root, testBtn, 18);
+
+        // 错误信息（左对齐红字）
         final TextView err = Ui.tv(Store.errorText, 13, Ui.red());
-        gap(card, err, 10);
+        err.setLayoutParams(Ui.match());
         err.setVisibility(Store.errorText.isEmpty() ? View.GONE : View.VISIBLE);
-        Button loginBtn = Ui.accentBtn("登 录");
-        gap(card, loginBtn, 12);
-        loginBtn.setLayoutParams(Ui.matchH(Ui.dp(46)));
-        if (Store.busy) { loginBtn.setText("登录中…"); loginBtn.setEnabled(false); }
+        gap(root, err, 18);
+
+        // 需要升级提示
+        if (!Store.upgradeNotice.isEmpty()) {
+            LinearLayout up = Ui.col();
+            up.setLayoutParams(Ui.match());
+            up.setPadding(Ui.dp(12), Ui.dp(12), Ui.dp(12), Ui.dp(12));
+            up.setBackground(Ui.round(Color.argb(20, 245, 165, 36), 12));
+            up.addView(Ui.tv("需要升级 App", 14, Ui.orange(), true));
+            TextView umsg = Ui.tv(Store.upgradeNotice, 12, Ui.text2());
+            gap(up, umsg, 8);
+            Button dl = Ui.btn("去官网下载最新版", Color.argb(41, 245, 165, 36), Ui.orange());
+            dl.setTextSize(16);
+            dl.setTypeface(Typeface.DEFAULT);
+            dl.setPadding(Ui.dp(12), Ui.dp(10), Ui.dp(12), Ui.dp(10));
+            dl.setBackground(Ui.round(Color.argb(41, 245, 165, 36), 12));
+            dl.setLayoutParams(Ui.match());
+            dl.setOnClickListener(v -> openUrl(a, "https://nalxer.top/download.html"));
+            gap(up, dl, 8);
+            gap(root, up, 18);
+        }
+
+        // 连接测试结果
+        final TextView diag = Ui.tv(Store.loginDiag, 12, Ui.text2());
+        diag.setLayoutParams(Ui.match());
+        diag.setVisibility(Store.loginDiag.isEmpty() ? View.GONE : View.VISIBLE);
+        gap(root, diag, 18);
+
+        // 底部说明
+        TextView tip = Ui.tv("用游戏里的 ID 和密码登录，和进服时是同一个密码。", 12, Ui.muted());
+        tip.setLayoutParams(Ui.match());
+        gap(root, tip, 18);
+
+        testBtn.setOnClickListener(v -> {
+            Store.applyServer(Store.serverText);
+            Store.loginDiag = "";
+            diag.setText("");
+            diag.setVisibility(View.GONE);
+            Store.testServer(Store.serverText, msg -> {
+                Store.loginDiag = msg == null ? "连不上服务器" : msg;
+                Store.changed();
+            });
+        });
+
         loginBtn.setOnClickListener(v -> {
+            if (!Store.loginAgreed || Store.busy) return;
             String n = nm.getText().toString().trim();
             String p = pw.getText().toString();
-            if (n.isEmpty()) { err.setText("请输入账号"); err.setVisibility(View.VISIBLE); return; }
-            if (p.isEmpty()) { err.setText("请输入密码"); err.setVisibility(View.VISIBLE); return; }
+            if (n.isEmpty() || p.isEmpty()) {
+                Store.errorText = "请填写游戏 ID 和密码";
+                err.setText(Store.errorText);
+                err.setVisibility(View.VISIBLE);
+                return;
+            }
             Store.errorText = "";
             Store.busy = true;
+            loginBtn.setText("登录中…");
+            loginBtn.setEnabled(false);
             Store.login(n, p, () -> { Store.busy = false; Store.changed(); });
-            loginBtn.setText("登录中…"); loginBtn.setEnabled(false);
         });
-        gap(card, Ui.small("登录后可在 App 里聊天、看行情、买卖商品；管理员还能管理服务器。"), 12);
 
-        LinearLayout srv = Ui.card(14);
-        gap(root, srv, 14);
-        srv.setLayoutParams(Ui.match());
-        srv.addView(Ui.infoRow("接口地址", Store.serverText, Ui.muted()));
-        LinearLayout br = Ui.row();
-        gap(srv, br, 8);
-        Button change = Ui.ghostBtn("修改地址");
-        Button test = Ui.ghostBtn("测试连接");
-        br.addView(change, Ui.margins(Ui.wrap(), 0, 0, 8, 0));
-        br.addView(test);
-        change.setOnClickListener(v -> Dialogs.prompt(a, "接口地址", "https://服务器IP:49283", Store.serverText, false, val -> {
-            String s = val.trim();
-            if (s.isEmpty()) return;
-            if (!s.startsWith("http://") && !s.startsWith("https://")) s = "https://" + s;
-            Store.applyServer(s);
-            Store.serverText = s;
-            Store.savePrefs();
-            Store.changed();
-        }));
-        test.setOnClickListener(v -> testServer(a, test, Store.serverText));
-        gap(root, Ui.small("登录即表示同意服务器规则 · 数据经 TLS 加密传输（AES-256-GCM 会话）"), 16);
         return scroll(root);
     }
 
-    private static void testServer(Activity a, Button btn, String url) {
-        btn.setText("正在连…");
-        Store.testServer(url, ok -> {
-            btn.setText(ok == null ? "连接正常" : "连接失败");
-            Store.toast(ok == null ? "连接正常" : ok);
-            btn.postDelayed(() -> btn.setText("测试连接"), 2500);
-        });
+    /** 登录页 LabeledField：上方 13sp 灰色小标签 + 下方 DS.card 底色圆角输入框（对齐 iOS）。 */
+    private static EditText loginField(LinearLayout parent, String title, String hint, String value, boolean secure, boolean uri, boolean first) {
+        TextView label = Ui.tv(title, 13, Ui.muted());
+        LinearLayout.LayoutParams lp = Ui.match();
+        lp.topMargin = Ui.dp(first ? 0 : 10);
+        parent.addView(label, lp);
+        EditText e = Ui.edit(hint, value, secure, false);
+        e.setBackground(Ui.round(Ui.card(), 12));
+        e.setPadding(Ui.dp(14), Ui.dp(13), Ui.dp(14), Ui.dp(13));
+        if (secure) e.setTypeface(Typeface.DEFAULT);
+        if (uri) e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        LinearLayout.LayoutParams elp = Ui.match();
+        elp.topMargin = Ui.dp(6);
+        parent.addView(e, elp);
+        return e;
+    }
+
+    private static void openUrl(Activity a, String url) {
+        try {
+            a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+        } catch (Exception e) {
+            Store.toast("打不开链接：" + url);
+        }
     }
 
     // =====================================================================
@@ -887,9 +1024,11 @@ public final class Screens {
         });
         test.setOnClickListener(v -> {
             result.setText("正在连…"); result.setTextColor(Ui.muted());
-            Store.testServer(url.getText().toString().trim(), err -> {
-                result.setText(err == null ? "连接正常" : err);
-                result.setTextColor(err == null ? Ui.green() : Ui.red());
+            Store.testServer(url.getText().toString().trim(), msg -> {
+                String m = msg == null ? "连不上服务器" : msg;
+                boolean okk = m.startsWith("连接成功");
+                result.setText(m);
+                result.setTextColor(okk ? Ui.green() : Ui.red());
             });
         });
         gap(srv, result, 4);

@@ -26,6 +26,7 @@ import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -59,6 +60,7 @@ public class MainActivity extends Activity {
 
     public static final String[] TABS = {"我的", "社交", "商店", "头衔", "更多"};
     public static final String[] TAB_TITLES = {"我的数据", "社交", "线上商店", "头衔", "设置"};
+    private static final int[] TAB_ICONS = { R.drawable.ic_tab_me, R.drawable.ic_tab_chat, R.drawable.ic_tab_shop, R.drawable.ic_tab_title, R.drawable.ic_tab_more };
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -141,29 +143,41 @@ public class MainActivity extends Activity {
             mainCol.addView(v, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             return;
         }
-        // 顶栏
+        // 顶栏：对齐 iOS 原生 NavigationView（.inline 标题居中、17pt semibold、右侧 arrow.clockwise 刷新图标）
         header = Ui.row();
         header.setBackgroundColor(Ui.bg());
         header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(Ui.dp(16), Ui.dp(10), Ui.dp(12), Ui.dp(8));
+        header.setPadding(Ui.dp(8), 0, Ui.dp(8), 0);
+        LinearLayout leftSlot = Ui.row();
+        leftSlot.setGravity(Gravity.CENTER_VERTICAL);
+        String navTitle;
         if (adminOpen) {
+            navTitle = "管理";
             TextView back = Ui.action("‹ 返回", Ui.accent());
             back.setOnClickListener(v -> { adminOpen = false; Store.adminLive = false; rebuild(true); });
-            Ui.add(header, back);
-            Ui.add(header, Ui.tv("管理", 20, Ui.text(), true));
+            leftSlot.addView(back);
         } else if (stockOpen) {
+            navTitle = "股市";
             TextView back = Ui.action("‹ 返回", Ui.accent());
             back.setOnClickListener(v -> { stockOpen = false; rebuild(true); });
-            Ui.add(header, back);
-            Ui.add(header, Ui.tv("股市", 20, Ui.text(), true));
+            leftSlot.addView(back);
         } else {
-            Ui.add(header, Ui.tv(TAB_TITLES[tab], 22, Ui.text(), true));
+            navTitle = TAB_TITLES[tab];
         }
-        Ui.add(header, Ui.hSpacer());
-        TextView refresh = Ui.action("刷新", Ui.accent());
-        refresh.setOnClickListener(v -> refreshNow());
-        Ui.add(header, refresh);
-        mainCol.addView(header, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        header.addView(leftSlot, new LinearLayout.LayoutParams(Ui.dp(92), Ui.dp(48)));
+        TextView navTitleView = Ui.tv(navTitle, 17, Ui.text(), true, Gravity.CENTER);
+        navTitleView.setSingleLine(true);
+        header.addView(navTitleView, new LinearLayout.LayoutParams(0, Ui.dp(48), 1f));
+        LinearLayout rightSlot = Ui.row();
+        rightSlot.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
+        ImageView refreshIcon = new ImageView(this);
+        refreshIcon.setImageResource(R.drawable.ic_refresh);
+        refreshIcon.setColorFilter(Ui.accent());
+        refreshIcon.setPadding(Ui.dp(10), Ui.dp(10), Ui.dp(10), Ui.dp(10));
+        refreshIcon.setOnClickListener(v -> refreshNow());
+        rightSlot.addView(refreshIcon, new LinearLayout.LayoutParams(Ui.dp(44), Ui.dp(44)));
+        header.addView(rightSlot, new LinearLayout.LayoutParams(Ui.dp(92), Ui.dp(48)));
+        mainCol.addView(header, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(52)));
 
         contentWrap = Ui.col();
         LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
@@ -186,22 +200,35 @@ public class MainActivity extends Activity {
         contentWrap.addView(screen, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         if (!adminOpen && !stockOpen) {
-            bottomBar = Ui.row();
+            // 底部标签栏：对齐 iOS 原生 TabView（图标 + 10pt 标签，选中态使用强调色）
+            bottomBar = Ui.col();
             bottomBar.setBackgroundColor(Ui.card());
-            bottomBar.setPadding(0, Ui.dp(4), 0, Ui.dp(6));
+            View hairLine = new View(this);
+            hairLine.setBackgroundColor(Ui.cardLine());
+            bottomBar.addView(hairLine, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(1)));
+            LinearLayout tabRow = Ui.row();
+            tabRow.setGravity(Gravity.CENTER_VERTICAL);
             for (int i = 0; i < TABS.length; i++) {
                 final int idx = i;
                 boolean sel = i == tab;
                 LinearLayout cell = Ui.col();
-                cell.setGravity(Gravity.CENTER);
+                cell.setGravity(Gravity.CENTER_HORIZONTAL);
                 cell.setPadding(0, Ui.dp(7), 0, Ui.dp(5));
-                cell.setBackground(Ui.round(sel ? Ui.accentSoft() : 0x00000000, 14));
-                TextView t = Ui.tv(TABS[i], 11, sel ? Ui.accent() : Ui.muted(), sel);
-                t.setGravity(Gravity.CENTER);
-                cell.addView(t);
+                ImageView icon = new ImageView(this);
+                icon.setImageResource(TAB_ICONS[i]);
+                icon.setColorFilter(sel ? Ui.accent() : Ui.muted());
+                LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(Ui.dp(25), Ui.dp(25));
+                ilp.gravity = Gravity.CENTER_HORIZONTAL;
+                cell.addView(icon, ilp);
+                TextView t = Ui.tv(TABS[i], 10, sel ? Ui.accent() : Ui.muted(), sel, Gravity.CENTER);
+                LinearLayout.LayoutParams tlp = Ui.wrap();
+                tlp.gravity = Gravity.CENTER_HORIZONTAL;
+                tlp.topMargin = Ui.dp(2);
+                cell.addView(t, tlp);
                 cell.setOnClickListener(v -> switchTab(idx));
-                bottomBar.addView(cell, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                tabRow.addView(cell, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
             }
+            bottomBar.addView(tabRow, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             mainCol.addView(bottomBar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         }
     }

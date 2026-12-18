@@ -28,11 +28,15 @@ public final class Store {
     public static Runnable onToast;
     public static Runnable onAlert;     // 股市突发提醒
 
-    public static String DEFAULT_SERVER = "https://api.nalxer.top:49283";
+    final public static String DEFAULT_SERVER = "https://api.nalxer.top:28072";
     public static String serverText = DEFAULT_SERVER;
     public static List<JSONObject> servers = new ArrayList<>();
     public static int activeServer = 0;
     public static String toastText = "";
+
+    // 登录页表单（界面重建时保留输入，对齐 iOS 的 @State 生命周期）
+    public static String loginName = "", loginPass = "", loginDiag = "";
+    public static boolean loginAgreed = false;
 
     // 登录 / 身份
     public static boolean loggedIn = false, secure = false, busy = false, outdated = false;
@@ -132,7 +136,16 @@ public final class Store {
         Ui.dark = dark;
         serverText = prefs.getString("server", DEFAULT_SERVER);
         if (serverText == null || serverText.trim().isEmpty()) serverText = DEFAULT_SERVER;
+        // 旧版内置的 49283 端口已不是线上入口，自动迁移到生产端口（仅迁移内置默认值，不动用户自填的其他地址）
+        if ("https://api.nalxer.top:49283".equals(serverText.trim())) serverText = DEFAULT_SERVER;
         loadServers();
+        boolean migrated = false;
+        for (JSONObject o : servers) {
+            if ("https://api.nalxer.top:49283".equals(J.s(o, "url").trim())) {
+                try { o.put("url", DEFAULT_SERVER); migrated = true; } catch (Exception ignore) {}
+            }
+        }
+        if (migrated) saveServers();
         applyServer(serverText);
         String saved = prefs.getString("token_" + serverText, null);
         if (saved == null) saved = prefs.getString("token", null);
@@ -231,11 +244,8 @@ public final class Store {
 
     public static void testServer(String url, HttpDone cb) {
         exec.execute(() -> {
-            String msg = Api.testHealth(url);
-            main.post(() -> {
-                toast(msg);
-                if (cb != null) cb.done(msg);
-            });
+            final String msg = Api.testHealth(url);
+            main.post(() -> { if (cb != null) cb.done(msg); });
         });
     }
 
@@ -264,6 +274,7 @@ public final class Store {
                     name = nmOut; role = roleOut;
                     parseCaps(capObj);
                     loggedIn = true; busy = false;
+                    loginName = ""; loginPass = ""; loginAgreed = false; loginDiag = "";
                     changed();
                     if (done != null) done.run();
                 });
@@ -290,6 +301,7 @@ public final class Store {
         prefs.edit().remove("token").remove("token_" + serverText).apply();
         Api.token = null;
         loggedIn = false; name = ""; caps = new HashMap<>(); updateCaps(); secure = false;
+        errorText = ""; upgradeNotice = ""; busy = false; loginName = ""; loginPass = ""; loginAgreed = false; loginDiag = "";
         messages = new ArrayList<>(); chatSince = 0; online = new ArrayList<>(); marketAlert = "";
         changed();
     }

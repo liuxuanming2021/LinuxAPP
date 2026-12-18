@@ -24,10 +24,10 @@ import javax.crypto.spec.SecretKeySpec;
 
 /** 与 LinuxAPP 插件通信：RSA-2048 握手换取 AES-256-GCM 会话密钥，之后请求/响应体加密。 */
 public final class Api {
-    public static final String APP_VERSION = "26.13.90";
+    public static final String APP_VERSION = "26.13.91";
     public static final String CLIENT = "LinuxAPP-Android";
 
-    public static String base = "https://api.nalxer.top:49283";
+    public static String base = "https://api.nalxer.top:28072";
     public static String token = null;
     private static PrivateKey privKey;
     private static SecretKeySpec aesKey;
@@ -82,7 +82,7 @@ public final class Api {
                 byte[] payload = body == null ? null : body.toString().getBytes(StandardCharsets.UTF_8);
                 byte[] data = rawRequest(path, method, payload, enc, true);
                 String text = new String(data, StandardCharsets.UTF_8);
-                JSONObject obj = J.obj(text);
+                JSONObject obj = new JSONObject(text);
                 if ("session_expired".equals(obj.optString("code")) && attempt == 0) {
                     aesKey = null; sessionId = null;
                     continue;
@@ -203,7 +203,7 @@ public final class Api {
             InputStream is = code >= 400 ? conn.getErrorStream() : conn.getInputStream();
             String text = is == null ? "" : new String(readAll(is), StandardCharsets.UTF_8);
             if (code == 200) {
-                JSONObject o = J.obj(text);
+                JSONObject o = new JSONObject(text);
                 return "连接成功：HTTP 200，服务端版本 " + J.s(o, "version", "?");
             }
             return "服务器有响应，但状态是 HTTP " + code;
