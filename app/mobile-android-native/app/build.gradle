@@ -17,8 +17,20 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
-    buildTypes {
+    signingConfigs {
         release {
+            storeFile rootProject.file("signing/linalux-release.jks")
+            storePassword "linalux2026"
+            keyAlias "linalux"
+            keyPassword "linalux2026"
+        }
+    }
+    buildTypes {
+        debug {
+            signingConfig signingConfigs.release
+        }
+        release {
+            signingConfig signingConfigs.release
             minifyEnabled false
         }
     }
