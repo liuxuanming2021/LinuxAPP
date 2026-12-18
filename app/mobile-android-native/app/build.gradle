@@ -10,8 +10,8 @@ android {
         applicationId "top.nalxer.app"
         minSdk 24
         targetSdk 34
-        versionCode 2
-        versionName "26.13.91"
+        versionCode 3
+        versionName "26.13.92"
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17

@@ -80,6 +80,8 @@ public final class Store {
     public static List<JSONObject> shopCats = new ArrayList<>(), shopItems = new ArrayList<>();
     public static String shopCat = "";
     public static JSONObject shopBalance = new JSONObject();
+    public static boolean shopLoaded = false;
+    public static String shopError = "";
     public static boolean stockAvailable = false;
     public static JSONObject stockData = new JSONObject();
     public static String stockSelected = "";
@@ -303,6 +305,8 @@ public final class Store {
         loggedIn = false; name = ""; caps = new HashMap<>(); updateCaps(); secure = false;
         errorText = ""; upgradeNotice = ""; busy = false; loginName = ""; loginPass = ""; loginAgreed = false; loginDiag = "";
         messages = new ArrayList<>(); chatSince = 0; online = new ArrayList<>(); marketAlert = "";
+        shopCats = new ArrayList<>(); shopItems = new ArrayList<>(); shopCat = ""; shopBalance = new JSONObject();
+        shopLoaded = false; shopError = "";
         changed();
     }
 
@@ -315,6 +319,7 @@ public final class Store {
                 JSONObject r = Api.get("/api/me");
                 if (!J.b(r, "ok")) { main.post(() -> { prefs.edit().remove("token").apply(); Api.token = null; changed(); }); return; }
                 main.post(() -> { parseMe(r); loggedIn = true; refreshed(); changed(); });
+                refreshAll();
                 loadTeam(); loadTitles();
             } catch (Exception e) {
                 main.post(() -> { prefs.edit().remove("token").apply(); Api.token = null; changed(); });
@@ -325,7 +330,7 @@ public final class Store {
     private static void refreshed() { }
 
     public static void refreshAll() {
-        loadMe(); loadChat(); loadOnline(); loadHealth();
+        loadMe(); loadChat(); loadOnline(); loadHealth(); loadCheckIn(); loadShop();
     }
 
     private static void parseCaps(JSONObject c) {
@@ -354,9 +359,35 @@ public final class Store {
         get("/api/me", (r, err) -> {
             if (r != null) {
                 parseMe(r);
-                changed();
+                silent();
             }
         });
+    }
+
+    /** 当前常规页面展示数据的签名：轮询数据没变时不重建界面，避免页面自己跳回顶部。 */
+    public static String liveSig() {
+        StringBuilder b = new StringBuilder(512);
+        b.append(name).append('|').append(role).append('|').append(coins).append('|').append(points)
+         .append('|').append(level).append('|').append(expPct).append('|').append(expInto).append('|').append(expNext).append('|').append(expTotal)
+         .append('|').append(playtimeHours).append('|').append(hasCoins).append('|').append(hasPoints).append('|').append(muted).append('|').append(muted ? 1 : 0)
+         .append('|').append(banned).append('|').append(banReason).append('|').append(teamName).append('|').append(teamTag).append('|').append(titleName)
+         .append('|').append(checkInDays).append('|').append(signedToday).append('|').append(signStreak).append('|').append(buffAuto).append('|').append(buffDouble)
+         .append('|').append(buffAutoLeft).append('|').append(buffDoubleLeft).append('|').append(serverName).append('|').append(serverVersion)
+         .append('|').append(secure).append('|').append(identityLabel).append('|').append(activeTitle).append('|').append(activeTitleId)
+         .append('|').append(titleUnlocked).append('|').append(titleTotal).append('|').append(teamId).append('|').append(teamAvailable)
+         .append('|').append(shopCat).append('|').append(afterSaleSig()).append('|').append(reportsAvailable).append('|').append(transferAvailable)
+         .append('|').append(marketAlert).append('|').append(marketAlertNew)
+         .append('|').append(chatSig()).append('|').append(online).append('|').append(titles).append('|').append(myTeams).append('|').append(serverTeams)
+         .append('|').append(shopLoaded).append('|').append(shopError)
+         .append('|').append(shopCats).append('|').append(shopItems).append('|').append(shopBalance).append('|').append(myReports).append('|').append(rankList);
+        return b.toString();
+    }
+    private static String afterSaleSig() { return coins + ":" + points; }
+    private static String chatSig() {
+        StringBuilder b = new StringBuilder(256);
+        b.append(channel).append(':').append(chatSince);
+        for (JSONObject m : messages) b.append(J.i(m, "id")).append(',').append(J.s(m, "name")).append(',').append(J.s(m, "text")).append(',').append(J.s(m, "channel")).append(';');
+        return b.toString();
     }
 
     private static void parseMe(JSONObject r) {
@@ -577,13 +608,15 @@ public final class Store {
         JSONObject temp = J.obj("id", -1, "name", name, "text", t, "source", "app", "channel", channel, "time", System.currentTimeMillis());
         messages.add(temp);
         chatDraft = "";
-        changed();
+        // 局部刷新聊天列表：不销毁输入框、不收起键盘，也不把消息列表滚回旧位置
+        silent();
         post("/api/chat", J.obj("text", t, "channel", channel, "team", teamId), (r, err) -> {
             if (err != null) {
                 List<JSONObject> keep = new ArrayList<>();
                 for (JSONObject m : messages) if (J.i(m, "id") != -1) keep.add(m);
                 messages = keep;
-                errorText = err; toast(err); changed();
+                toast(err);
+                silent();
                 return;
             }
             loadChat();
@@ -648,14 +681,20 @@ public final class Store {
     // ---------- 线上商店 ----------
     public static void loadShop() {
         get("/api/shop", (r, err) -> {
-            if (err != null) { toast(err); changed(); return; }
+            if (err != null) { shopLoaded = true; shopError = err == null ? "读不到商品" : err; silent(); return; }
             JSONObject d = J.m(r, "data");
             if (r.has("categories")) { shopCats = J.a(r, "categories"); shopItems = J.a(r, "items"); shopBalance = J.m(r, "balance"); }
             else { shopCats = J.a(d, "categories"); shopItems = J.a(d, "items"); shopBalance = J.m(d, "balance"); }
-            boolean okCat = false;
-            for (JSONObject c : shopCats) if (J.s(c, "id").equals(shopCat)) okCat = true;
-            if (!okCat) shopCat = shopCats.isEmpty() ? "" : J.s(shopCats.get(0), "id");
-            changed();
+            // 与 iOS 一致：默认停留在「全部」，不擅自切到服务器返回的第一个分类
+            if (shopCat != null && !shopCat.isEmpty()) {
+                boolean okCat = false;
+                for (JSONObject c : shopCats) if (J.s(c, "id").equals(shopCat)) okCat = true;
+                if (!okCat) shopCat = "";
+            }
+            if (shopCat == null) shopCat = "";
+            shopLoaded = true;
+            shopError = "";
+            silent();
         });
     }
 

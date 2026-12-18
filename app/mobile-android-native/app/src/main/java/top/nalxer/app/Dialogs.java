@@ -30,15 +30,26 @@ public final class Dialogs {
         return new AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert);
     }
 
+    private static AlertDialog track(AlertDialog d, Activity a) {
+        if (a instanceof MainActivity && d != null) {
+            MainActivity m = (MainActivity) a;
+            m.dialogOpen = true;
+            d.setOnDismissListener(x -> m.dialogOpen = false);
+        }
+        return d;
+    }
+
     public static void message(Activity a, String title, String msg) {
         if (a == null || a.isFinishing()) return;
-        b(a).setTitle(title).setMessage(msg == null ? "" : msg).setPositiveButton("知道了", null).show();
+        AlertDialog d = b(a).setTitle(title).setMessage(msg == null ? "" : msg).setPositiveButton("知道了", null).show();
+        track(d, a);
     }
 
     public static void confirm(Activity a, String title, String msg, Runnable ok) {
         if (a == null || a.isFinishing()) return;
-        b(a).setTitle(title).setMessage(msg).setNegativeButton("取消", null)
+        AlertDialog dlg = b(a).setTitle(title).setMessage(msg).setNegativeButton("取消", null)
                 .setPositiveButton("确定", (d, w) -> { if (ok != null) ok.run(); }).show();
+        track(dlg, a);
     }
 
     public static void prompt(Activity a, String title, String hint, String value, boolean numeric, OnText cb) {
@@ -48,8 +59,9 @@ public final class Dialogs {
         LinearLayout box = Ui.col();
         box.setPadding(Ui.dp(20), Ui.dp(8), Ui.dp(20), 0);
         Ui.add(box, e);
-        b(a).setTitle(title).setView(box).setNegativeButton("取消", null)
+        AlertDialog dlg = b(a).setTitle(title).setView(box).setNegativeButton("取消", null)
                 .setPositiveButton("确定", (d, w) -> { if (cb != null) cb.run(e.getText().toString()); }).show();
+        track(dlg, a);
     }
 
     /** 内容可滚动的原生弹层。 */
@@ -63,7 +75,7 @@ public final class Dialogs {
         AlertDialog.Builder bb = b(a).setTitle(title).setView(sc).setNegativeButton("关闭", null);
         if (positive != null) bb.setPositiveButton(positive, (d, w) -> { if (onPositive != null) onPositive.run(); });
         AlertDialog d = bb.show();
-        if (a instanceof MainActivity) ((MainActivity) a).dialogOpen = false;
+        track(d, a);
         return d;
     }
 
@@ -189,7 +201,7 @@ public final class Dialogs {
         Ui.addSpaced(box, Ui.small("签到卡可以在商店购买。连续签到天数越多，奖励越丰厚。"), 8);
         if (!Store.signedToday) {
             TextView sign = Ui.accentBtn("立即签到");
-            sign.setOnClickListener(v -> { Store.signIn(); if (a instanceof MainActivity) ((MainActivity) a).dialogOpen = false; });
+            sign.setOnClickListener(v -> Store.signIn());
             LinearLayout.LayoutParams lp = Ui.match(); lp.topMargin = Ui.dp(12);
             box.addView(sign, lp);
         }
@@ -356,6 +368,7 @@ public final class Dialogs {
 
         holder[0] = b(a).setTitle("补签日历").setView(sc).setNegativeButton("关闭", null).create();
         holder[0].show();
+        track(holder[0], a);
         load[0].run();
     }
 }

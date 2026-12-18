@@ -316,7 +316,7 @@ public final class StockScreen {
             pct.setGravity(Gravity.RIGHT);
             pct.setLayoutParams(Ui.lp(Ui.dp(62), ViewGroup.LayoutParams.WRAP_CONTENT));
             line1.addView(pct);
-            right.addView(line1);
+            right.addView(line1, Ui.wrap());
             if (nsh > 0) {
                 LinearLayout line2 = Ui.row();
                 line2.setGravity(Gravity.END);
@@ -325,7 +325,7 @@ public final class StockScreen {
                 shlp.rightMargin = Ui.dp(8);
                 line2.addView(sh, shlp);
                 line2.addView(Ui.tv("爆仓 " + Ui.money(J.d(s, "liqPrice")), 11, Ui.red()));
-                right.addView(line2);
+                right.addView(line2, Ui.wrap());
             }
             r.addView(right, Ui.wrap());
             r.setOnClickListener(v -> {

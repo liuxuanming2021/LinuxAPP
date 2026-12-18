@@ -11,8 +11,10 @@ import android.text.Editable;
 import android.text.InputType;
 import android.text.TextWatcher;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.CheckBox;
@@ -21,8 +23,10 @@ import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.Spinner;
+import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -39,6 +43,13 @@ public final class Screens {
     private Screens() {}
     public static int chatSub = 0;     // 0 公屏 1 队伍频道 2 队伍
     public static int reportKind = 0;  // 0 bug 1 feedback 2 report
+    // 聊天页的视图引用：轮询只做原地局部刷新，绝不整页重建（否则会丢焦点、收键盘、跳回顶部）
+    private static LinearLayout chatMsgs, chatChips;
+    private static ScrollView chatMsgScroll;
+    private static TextView chatOnlineCount;
+    private static EditText chatInput;
+    private static boolean chatStickBottom = true, chatTouching = false;
+    private static String chatLastShown = "", chatLastSig = "", chatOnlineSig = "";
 
     private static LinearLayout page() {
         LinearLayout l = Ui.col();
@@ -299,7 +310,7 @@ public final class Screens {
         LinearLayout stats = Ui.row();
         gap(root, stats, 10);
         stats.setLayoutParams(Ui.match());
-        stats.addView(stat("金币", Store.hasCoins ? "🪙 " + Ui.shortNum(Store.coins) : "—"), Ui.margins(Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1), 0, 0, 5, 0));
+        stats.addView(stat("金币", Store.hasCoins ? Ui.shortNum(Store.coins) : "—", Store.hasCoins ? R.drawable.ic_coin : 0), Ui.margins(Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1), 0, 0, 5, 0));
         stats.addView(stat("点券", Store.hasPoints ? "💎 " + Ui.shortNum(Store.points) : "—"), Ui.margins(Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1), 5, 0, 5, 0));
         stats.addView(stat("等级", String.valueOf(Store.level)), Ui.margins(Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1), 5, 0, 0, 0));
 
@@ -427,10 +438,21 @@ public final class Screens {
         d.show();
     }
 
-    private static LinearLayout stat(String label, String value) {
+    private static LinearLayout stat(String label, String value) { return stat(label, value, 0); }
+
+    private static LinearLayout stat(String label, String value, int iconRes) {
         LinearLayout c = Ui.card(12);
         c.addView(Ui.small(label));
-        c.addView(Ui.tv(value, 18, Ui.text(), true), Ui.margins(Ui.wrap(), 0, 4, 0, 0));
+        LinearLayout vr = Ui.row();
+        vr.setGravity(Gravity.CENTER_VERTICAL);
+        if (iconRes != 0) {
+            ImageView iv = new ImageView(Ui.ctx);
+            iv.setImageResource(iconRes);
+            iv.setContentDescription("金币");
+            vr.addView(iv, Ui.margins(new LinearLayout.LayoutParams(Ui.dp(18), Ui.dp(18)), 0, 0, 4, 0));
+        }
+        vr.addView(Ui.tv(value, 18, Ui.text(), true));
+        c.addView(vr, Ui.margins(Ui.wrap(), 0, 4, 0, 0));
         return c;
     }
 
@@ -447,8 +469,11 @@ public final class Screens {
     // 社交：公屏 / 队伍频道 / 队伍
     // =====================================================================
     public static View chat(Activity a) {
-        LinearLayout root = page();
-        root.setPadding(Ui.dp(16), Ui.dp(6), Ui.dp(16), Ui.dp(8));
+        chatMsgs = null; chatChips = null; chatMsgScroll = null; chatOnlineCount = null; chatInput = null;
+        chatStickBottom = true; chatTouching = false; chatLastShown = ""; chatLastSig = ""; chatOnlineSig = "";
+        LinearLayout root = Ui.col();
+        root.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        root.setPadding(Ui.dp(12), Ui.dp(4), Ui.dp(12), Ui.dp(6));
         String[] tabs = {"公屏", "队伍频道", "队伍"};
         gap(root, Ui.seg(tabs, chatSub, i -> {
             chatSub = i;
@@ -458,9 +483,7 @@ public final class Screens {
             Store.changed();
         }), 4);
         if (chatSub == 2) {
-            TextView tv = null;
-            Store.changed();
-            // 队伍面板在下方直接渲染
+            // 队伍面板在下方直接渲染（构建界面时绝不能调用 Store.changed()，否则会无限重建）
             gap(root, teamBody(a), 10);
             return scroll(root);
         }
@@ -472,26 +495,172 @@ public final class Screens {
         onlineCard.addView(orow);
         orow.addView(Ui.tv("在线玩家", 13, Ui.text2(), true), Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         TextView more = Ui.action("全部 " + Store.online.size() + " 人 ›", Ui.accent());
+        chatOnlineCount = more;
         orow.addView(more);
         more.setOnClickListener(v -> Dialogs.online(a));
         HorizontalScrollView hs = new HorizontalScrollView(Ui.ctx);
         hs.setHorizontalScrollBarEnabled(false);
         LinearLayout chips = Ui.row();
         hs.addView(chips);
-        if (Store.online.isEmpty()) chips.addView(Ui.small("现在没有玩家在线"), Ui.margins(Ui.wrap(), 0, 6, 0, 0));
+        chatChips = chips;
+        populateChatChips();
+        gap(onlineCard, hs, 4);
+
+        // 消息：独立滚动区域，占满剩余高度；输入框固定在底部（键盘弹出也不被顶出屏幕）
+        ScrollView msgScroll = new ScrollView(Ui.ctx);
+        msgScroll.setFillViewport(false);
+        msgScroll.setClipToPadding(false);
+        msgScroll.setVerticalScrollBarEnabled(false);
+        LinearLayout msgs = Ui.col();
+        msgs.setPadding(0, Ui.dp(2), 0, Ui.dp(6));
+        chatMsgs = msgs;
+        populateChatMessages(msgs);
+        chatLastShown = lastMessageKey();
+        chatLastSig = messagesSignature();
+        chatOnlineSig = onlineSignature();
+        msgScroll.addView(msgs, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        chatMsgScroll = msgScroll;
+        // 贴底意图：用户停在底部时，新消息和键盘弹出都会继续贴底；上翻看历史时不打扰
+        msgScroll.setOnScrollChangeListener((v, sx, sy, osx, osy) -> {
+            View child = ((ViewGroup) v).getChildAt(0);
+            if (child == null) return;
+            int max = Math.max(0, child.getHeight() - v.getHeight());
+            if (max <= 0 || sy >= max - Ui.dp(24)) chatStickBottom = true;
+            else if (chatTouching && sy < max - Ui.dp(48)) chatStickBottom = false;
+        });
+        msgScroll.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            // 软键盘弹出/收起改变消息区高度：原本在底部就重新贴底
+            if ((b - t) != (ob - ot) && chatStickBottom) scrollChatToBottom();
+        });
+        msgScroll.setOnTouchListener((v, e) -> {
+            int action = e.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN) {
+                chatTouching = true;
+            } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                chatTouching = false;
+                View child = ((ViewGroup) v).getChildAt(0);
+                if (child != null) {
+                    int max = Math.max(0, child.getHeight() - v.getHeight());
+                    chatStickBottom = max <= 0 || v.getScrollY() >= max - Ui.dp(36);
+                }
+            }
+            return false;
+        });
+        LinearLayout.LayoutParams msp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
+        msp.topMargin = Ui.dp(6);
+        root.addView(msgScroll, msp);
+
+        // 输入条
+        if (Store.muted) {
+            String muteText = Store.muteLeftSec > 0 ? "你已被禁言，剩余 " + Ui.hours(Store.muteLeftSec / 3600d) : "你已被禁言，暂时不能发言";
+            TextView mute = Ui.tv("🔇 " + muteText, 13, Ui.muted(), false, Gravity.CENTER);
+            mute.setPadding(Ui.dp(12), Ui.dp(10), Ui.dp(12), Ui.dp(10));
+            mute.setBackground(Ui.round(Ui.card(), 14));
+            root.addView(mute, Ui.margins(Ui.match(), 0, 6, 0, 0));
+            return root;
+        }
+        LinearLayout inputBar = Ui.row();
+        inputBar.setGravity(Gravity.CENTER_VERTICAL);
+        final EditText input = Ui.edit("说点什么…", Store.chatDraft);
+        chatInput = input;
+        input.setSingleLine(true);
+        input.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEND);
+        input.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int st, int c, int a) {}
+            public void onTextChanged(CharSequence s, int st, int b, int c) {}
+            public void afterTextChanged(Editable s) { Store.chatDraft = s.toString(); }
+        });
+        inputBar.addView(input, Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        Button send = Ui.accentBtn("发送");
+        inputBar.addView(send, Ui.margins(Ui.wrap(), 6, 0, 6, 0));
+        Button transfer = Ui.ghostBtn("转账");
+        inputBar.addView(transfer);
+        Runnable doSend = () -> {
+            String t = input.getText().toString().trim();
+            if (t.isEmpty()) return;
+            Store.chatDraft = "";
+            input.setText("");
+            Store.sendChat(t);
+        };
+        send.setOnClickListener(v -> doSend.run());
+        input.setOnEditorActionListener((v, actionId, ev) -> { if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEND) { doSend.run(); return true; } return false; });
+        transfer.setOnClickListener(v -> Dialogs.transfer(a, "points"));
+        root.addView(inputBar, Ui.margins(Ui.match(), 0, 6, 0, 0));
+        root.post(() -> { if (chatMsgScroll == msgScroll && chatStickBottom) scrollChatToBottom(); });
+        return root;
+    }
+
+    private static String lastMessageKey() {
+        if (Store.messages.isEmpty()) return "empty";
+        JSONObject m = Store.messages.get(Store.messages.size() - 1);
+        return J.i(m, "id") + "|" + J.s(m, "name") + "|" + J.s(m, "text") + "|" + (long) J.d(m, "time");
+    }
+
+    private static String messagesSignature() {
+        StringBuilder b = new StringBuilder();
+        for (JSONObject m : Store.messages) {
+            b.append(J.i(m, "id")).append('\u0001').append(J.s(m, "name")).append('\u0001')
+             .append(J.s(m, "text")).append('\u0001').append(J.s(m, "source")).append('\u0001')
+             .append(J.s(m, "channel")).append('\u0001').append((long) J.d(m, "time")).append('\u0002');
+        }
+        return b.toString();
+    }
+
+    private static String onlineSignature() {
+        StringBuilder b = new StringBuilder();
         for (JSONObject p : Store.online) {
-            String pn = J.s(p, "name");
+            b.append(J.s(p, "name", J.s(p, "id"))).append('\u0001').append(J.s(p, "role")).append('\u0001')
+             .append(J.i(p, "level")).append('\u0001').append(J.s(p, "world")).append('\u0002');
+        }
+        return b.toString();
+    }
+
+    private static void scrollChatToBottom() {
+        final ScrollView sc = chatMsgScroll;
+        if (sc == null) return;
+        chatStickBottom = true;
+        sc.post(() -> {
+            if (sc != chatMsgScroll) return;
+            View child = sc.getChildAt(0);
+            if (child != null) sc.scrollTo(0, Math.max(0, child.getHeight() - sc.getHeight()));
+        });
+    }
+
+    private static void populateChatChips() {
+        if (chatChips == null) return;
+        chatChips.removeAllViews();
+        if (chatOnlineCount != null) chatOnlineCount.setText("全部 " + Store.online.size() + " 人 ›");
+        if (Store.online.isEmpty()) {
+            chatChips.addView(Ui.small("现在没有玩家在线"), Ui.margins(Ui.wrap(), 0, 6, 0, 0));
+            return;
+        }
+        for (JSONObject p : Store.online) {
+            String pn = J.s(p, "name", J.s(p, "id"));
             TextView t = Ui.tv(pn, 12, Ui.text(), true);
             t.setPadding(Ui.dp(10), Ui.dp(5), Ui.dp(10), Ui.dp(5));
             t.setBackground(Ui.round(Ui.chip(), 99));
-            t.setOnClickListener(v -> { Store.chatDraft = "@" + pn + " "; Store.changed(); });
-            chips.addView(t, Ui.margins(Ui.wrap(), 0, 6, 6, 0));
+            t.setOnClickListener(v -> {
+                String mention = "@" + pn + " ";
+                if (chatInput != null) {
+                    // 直接写入当前输入框并保持焦点：不再触发整页重建
+                    String cur = chatInput.getText().toString();
+                    String next = cur.isEmpty() ? mention : cur + (cur.endsWith(" ") ? "" : " ") + mention;
+                    chatInput.setText(next);
+                    chatInput.setSelection(next.length());
+                    chatInput.requestFocus();
+                    InputMethodManager imm = (InputMethodManager) chatInput.getContext().getSystemService(Activity.INPUT_METHOD_SERVICE);
+                    if (imm != null) imm.showSoftInput(chatInput, InputMethodManager.SHOW_IMPLICIT);
+                } else {
+                    Store.chatDraft = mention;
+                    Store.changed();
+                }
+            });
+            chatChips.addView(t, Ui.margins(Ui.wrap(), 0, 6, 6, 0));
         }
-        gap(onlineCard, hs, 4);
+    }
 
-        // 消息
-        LinearLayout msgs = Ui.col();
-        gap(root, msgs, 8);
+    private static void populateChatMessages(LinearLayout msgs) {
+        msgs.removeAllViews();
         String self = Store.name;
         for (JSONObject m : Store.messages) {
             String nm = J.s(m, "name");
@@ -528,42 +697,32 @@ public final class Screens {
             tip.setPadding(0, Ui.dp(24), 0, Ui.dp(24));
             gap(msgs, tip, 8);
         }
+    }
 
-        // 输入条
-        if (Store.muted) {
-            String muteText = Store.muteLeftSec > 0 ? "你已被禁言，剩余 " + Ui.hours(Store.muteLeftSec / 3600d) : "你已被禁言，暂时不能发言";
-            TextView mute = Ui.tv("🔇 " + muteText, 13, Ui.muted(), false, Gravity.CENTER);
-            mute.setPadding(Ui.dp(12), Ui.dp(10), Ui.dp(12), Ui.dp(10));
-            mute.setBackground(Ui.round(Ui.card(), 14));
-            gap(root, mute, 10);
-            return scroll(root);
+    /** 轮询/发消息后由 MainActivity 调用：只替换消息气泡和在线玩家 chips，输入框原封不动。 */
+    public static void refreshChatLive() {
+        if (chatMsgs == null || chatMsgScroll == null) return;
+        boolean wasSticky = chatStickBottom;
+        String before = chatLastShown;
+        JSONObject last = Store.messages.isEmpty() ? null : Store.messages.get(Store.messages.size() - 1);
+        boolean lastOwn = last != null && J.s(last, "name").equalsIgnoreCase(Store.name);
+        boolean stick = wasSticky;
+        String msig = messagesSignature();
+        if (!msig.equals(chatLastSig)) {
+            // 只有消息真的变化时才重绘气泡；在线人数波动不碰消息区
+            populateChatMessages(chatMsgs);
+            chatLastSig = msig;
+            chatLastShown = lastMessageKey();
+            boolean newLast = !before.equals(chatLastShown);
+            stick = wasSticky || (newLast && lastOwn);
         }
-        LinearLayout inputBar = Ui.row();
-        gap(root, inputBar, 10);
-        final EditText input = Ui.edit("说点什么…", Store.chatDraft);
-        input.setSingleLine(true);
-        input.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEND);
-        input.addTextChangedListener(new TextWatcher() {
-            public void beforeTextChanged(CharSequence s, int st, int c, int a) {}
-            public void onTextChanged(CharSequence s, int st, int b, int c) {}
-            public void afterTextChanged(Editable s) { Store.chatDraft = s.toString(); }
-        });
-        inputBar.addView(input, Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        Button send = Ui.accentBtn("发送");
-        inputBar.addView(send, Ui.margins(Ui.wrap(), 6, 0, 6, 0));
-        Button transfer = Ui.ghostBtn("转账");
-        inputBar.addView(transfer);
-        Runnable doSend = () -> {
-            String t = input.getText().toString().trim();
-            if (t.isEmpty()) return;
-            Store.chatDraft = "";
-            input.setText("");
-            Store.sendChat(t);
-        };
-        send.setOnClickListener(v -> doSend.run());
-        input.setOnEditorActionListener((v, actionId, ev) -> { if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEND) { doSend.run(); return true; } return false; });
-        transfer.setOnClickListener(v -> Dialogs.transfer(a, "points"));
-        return scroll(root);
+        String osig = onlineSignature();
+        if (!osig.equals(chatOnlineSig)) {
+            populateChatChips();
+            chatOnlineSig = osig;
+        }
+        chatStickBottom = stick;
+        if (stick) scrollChatToBottom();
     }
 
     // =====================================================================
@@ -718,10 +877,11 @@ public final class Screens {
         r.addView(box, Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         box.addView(Ui.tv(title, 14, Ui.text()));
         box.addView(Ui.small(sub));
-        Button sw = Ui.btn(checked ? "已开启" : "已关闭", checked ? Ui.accent() : Ui.chip(), checked ? Color.WHITE : Ui.muted());
+        Switch sw = new Switch(Ui.ctx);
+        sw.setChecked(checked);
         sw.setEnabled(editable);
         sw.setAlpha(editable ? 1f : 0.4f);
-        sw.setOnClickListener(v -> { if (editable) cb.run(!checked); });
+        sw.setOnCheckedChangeListener((b, on) -> { if (editable && on != checked) cb.run(on); });
         r.addView(sw);
         return r;
     }
@@ -740,7 +900,7 @@ public final class Screens {
         int points = Store.shopBalance.has("points") ? J.i(Store.shopBalance, "points") : Store.points;
         LinearLayout c1 = Ui.col();
         c1.addView(Ui.small("金币"));
-        c1.addView(Ui.tv("🪙 " + Ui.shortNum(coins), 19, Ui.text(), true));
+        c1.addView(moneyLine(Ui.shortNum(coins), 19));
         hr.addView(c1, Ui.margins(Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1), 0, 0, 0, 0));
         LinearLayout c2 = Ui.col();
         c2.addView(Ui.small("点券"));
@@ -761,6 +921,8 @@ public final class Screens {
             String id = J.s(c, "id");
             String icon = J.s(c, "icon");
             String nm = J.s(c, "name");
+            // 顶部已经有本地的「全部」，服务端若也返回 all/全部 分类就不再重复显示
+            if (id.isEmpty() || id.equals("all") || nm.equals("全部")) continue;
             chips.addView(catChip(id, (icon + " " + nm).trim(), Store.shopCat.equals(id)));
         }
         gap(root, hs, 10);
@@ -769,7 +931,24 @@ public final class Screens {
         for (JSONObject it : Store.shopItems) {
             if (Store.shopCat.isEmpty() || Store.shopCat.equals(J.s(it, "category"))) shown.add(it);
         }
-        if (shown.isEmpty()) {
+        if (!Store.shopLoaded) {
+            LinearLayout loading = Ui.card(14);
+            loading.setLayoutParams(Ui.match());
+            gap(root, loading, 10);
+            loading.addView(Ui.tv("正在读取商品…", 14, Ui.text2(), true));
+            gap(loading, Ui.small("马上就好，正在从服务器获取线上商店"), 4);
+            gap(root, progressLine(), 8);
+        } else if (!Store.shopError.isEmpty()) {
+            LinearLayout errCard = Ui.card(14);
+            errCard.setLayoutParams(Ui.match());
+            gap(root, errCard, 10);
+            errCard.addView(Ui.tv("获取不到商品", 15, Ui.red(), true));
+            gap(errCard, Ui.tv(Store.shopError, 13, Ui.text2()), 5);
+            gap(errCard, Ui.small("请检查网络或服务器状态，点下面按钮重新获取。"), 4);
+            Button retry = Ui.btn("重新获取商品", Ui.accent(), Color.WHITE);
+            retry.setOnClickListener(v -> { Store.shopLoaded = false; Store.shopError = ""; Store.loadShop(); Store.changed(); });
+            gap(errCard, retry, 10);
+        } else if (shown.isEmpty()) {
             TextView tip = Ui.small("这个分类还没有商品");
             tip.setPadding(0, Ui.dp(8), 0, Ui.dp(8));
             gap(root, tip, 4);
@@ -799,8 +978,12 @@ public final class Screens {
             } else if (maxed) {
                 r.addView(tag("已买满", Ui.muted()));
             } else {
-                String price = (J.s(it, "currency", "points").equals("coins") ? "🪙 " : "💎 ") + Ui.shortNum(J.i(it, "price"));
-                Button buy = Ui.btn(price, canBuy ? Ui.accent() : Ui.chip(), canBuy ? Color.WHITE : Ui.muted());
+                boolean coinPrice = J.s(it, "currency", "points").equals("coins");
+                Button buy = Ui.btn((coinPrice ? "" : "💎 ") + Ui.shortNum(J.i(it, "price")), canBuy ? Ui.accent() : Ui.chip(), canBuy ? Color.WHITE : Ui.muted());
+                if (coinPrice) {
+                    buy.setCompoundDrawablesWithIntrinsicBounds(R.drawable.ic_coin, 0, 0, 0);
+                    buy.setCompoundDrawablePadding(Ui.dp(4));
+                }
                 buy.setEnabled(canBuy);
                 buy.setOnClickListener(v -> { Store.buyShop(it, null); });
                 r.addView(buy);
@@ -824,6 +1007,27 @@ public final class Screens {
         TextView tip = Ui.tv("买东西直接从点券 / 金币里扣，失败会自动退回。买完立刻生效，不用重启服务器。", 12, Ui.muted());
         gap(root, tip, 10);
         return scroll(root);
+    }
+
+    /** 金币数值 + 原生矢量金币图标（老系统没有金币 emoji 字形，不会显示成方块）。 */
+    private static LinearLayout moneyLine(String value, int sp) {
+        LinearLayout r = Ui.row();
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView iv = new ImageView(Ui.ctx);
+        iv.setImageResource(R.drawable.ic_coin);
+        iv.setContentDescription("金币");
+        int px = Ui.dp(sp + 1);
+        r.addView(iv, Ui.margins(new LinearLayout.LayoutParams(px, px), 0, 0, Ui.dp(4), 0));
+        r.addView(Ui.tv(value, sp, Ui.text(), true));
+        return r;
+    }
+
+    private static ProgressBar progressLine() {
+        ProgressBar p = new ProgressBar(Ui.ctx, null, android.R.attr.progressBarStyleHorizontal);
+        p.setIndeterminate(true);
+        p.getIndeterminateDrawable().setColorFilter(Ui.accent(), android.graphics.PorterDuff.Mode.SRC_IN);
+        p.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(3)));
+        return p;
     }
 
     private static TextView catChip(String id, String text, boolean active) {
@@ -858,7 +1062,7 @@ public final class Screens {
             case "playtime": return "累计在线 " + ((long) (v / 3600000)) + " 小时";
             case "daily_playtime": return "今日在线 " + Ui.round1(v / 3600000) + " 小时";
             case "statistic": {
-                String st = J.s(t, "statistic");
+                String st = J.s(t, "statName", J.s(t, "statistic"));
                 String nm = st.equals("mining") ? "挖矿" : st.equals("farming") ? "收获" : st.equals("deaths") ? "死亡" : st.equals("fishing") ? "钓鱼" : st.equals("kills") ? "击杀" : st.equals("mobkills") ? "杀怪" : st;
                 return nm + " " + ((long) v) + " 次";
             }

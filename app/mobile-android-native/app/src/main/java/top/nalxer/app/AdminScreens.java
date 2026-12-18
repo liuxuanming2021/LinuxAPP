@@ -461,7 +461,7 @@ public final class AdminScreens {
                 else { lab = "已接受"; lc = Ui.green(); }
                 top.addView(Ui.tv(lab, 12, lc, true));
                 gap(rep, top, i == 0 ? 8 : 12);
-                rep.addView(Ui.small(J.s(r, "time")));
+                rep.addView(Ui.small(reportTime(r)));
                 String handler = J.s(r, "handler"), note = J.s(r, "note");
                 StringBuilder meta = new StringBuilder();
                 if (!handler.isEmpty()) meta.append("处理人 ").append(handler);
@@ -681,7 +681,7 @@ public final class AdminScreens {
             top.addView(Ui.tv(handled ? "已处理" : "待处理", 12, handled ? Ui.muted() : Ui.orange(), true));
             gap(rc, top, i == 0 ? 8 : 14);
             rc.addView(Ui.tv(J.s(r, "reason"), 14, Ui.text2()));
-            rc.addView(Ui.small(J.s(r, "reporter") + " · " + J.s(r, "time")));
+            rc.addView(Ui.small(J.s(r, "reporter") + " · " + reportTime(r)));
             String note = J.s(r, "note");
             if (handled && !note.isEmpty()) rc.addView(Ui.small("处理说明：" + note));
             if (!handled) {
@@ -703,7 +703,7 @@ public final class AdminScreens {
         String target = J.s(r, "target");
         if (!target.isEmpty()) box.addView(Ui.infoRow("对象", target));
         box.addView(Ui.infoRow("提交者", J.s(r, "reporter")));
-        box.addView(Ui.infoRow("时间", J.s(r, "time")));
+        box.addView(Ui.infoRow("时间", reportTime(r)));
         gap(box, Ui.divider(), 6);
         gap(box, Ui.label("内容"), 8);
         gap(box, Ui.tv(J.s(r, "reason"), 14, Ui.text()), 2);
@@ -875,7 +875,8 @@ public final class AdminScreens {
         String ctText = "—";
         if (ct > 0) {
             long ms = (long) ct;
-            if (ms > 1000000000000L) ms /= 1000L;
+            // 服务端给的是毫秒时间戳（13 位）；只有 10 位的秒级时间戳才需要乘 1000
+            if (ms < 100000000000L) ms *= 1000L;
             ctText = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(new Date(ms));
         }
         info.addView(Ui.infoRow("创建时间", ctText));
@@ -1096,5 +1097,18 @@ public final class AdminScreens {
             br.addView(save, w1(10));
             gap(content, br, 12);
         });
+    }
+
+    /** 举报/反馈的时间：服务端返回毫秒时间戳时按本地时区显示，已经是可读文本就原样显示。 */
+    private static String reportTime(JSONObject r) {
+        String t = J.s(r, "time").trim();
+        if (t.matches("\\d{10,}")) {
+            try {
+                long v = Long.parseLong(t);
+                if (v < 100000000000L) v *= 1000L;
+                return Ui.day(v);
+            } catch (Exception ignore) {}
+        }
+        return t;
     }
 }

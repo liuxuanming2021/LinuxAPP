@@ -8,6 +8,7 @@ import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.Color;
 import android.media.AudioManager;
 import android.media.RingtoneManager;
 import android.media.ToneGenerator;
@@ -45,10 +46,26 @@ public class MainActivity extends Activity {
     public Runnable liveUpdater = null;
     public ScrollView currentScroll = null;
     public boolean dialogOpen = false;
+    private String lastSilentSig = "";
+    private int rebuildSerial = 0;
+
+    private static ScrollView findVerticalScroll(View v) {
+        if (v instanceof ScrollView) return (ScrollView) v;
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                ScrollView r = findVerticalScroll(g.getChildAt(i));
+                if (r != null) return r;
+            }
+        }
+        return null;
+    }
 
     private FrameLayout root;
     private LinearLayout mainCol, header, contentWrap;
     private LinearLayout bottomBar;
+    private View marketBanner;
+    private Runnable hideBanner;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private boolean polling = false;
     private final Runnable pollTask = new Runnable() {
@@ -77,9 +94,9 @@ public class MainActivity extends Activity {
         root.addView(mainCol, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         Store.onChanged = () -> rebuild(false);
         Store.onSilent = this::onLiveUpdate;
-        Store.onAlert = () -> {
-            if (!Store.marketAlert.isEmpty()) Dialogs.message(this, "股市提醒", J.plain(Store.marketAlert));
-        };
+        Store.onToast = () -> { if (Store.toastText != null && !Store.toastText.isEmpty()) showToast(Store.toastText); };
+        // 对齐 iOS 的 MarketBanner：右上角非阻塞横幅，5 秒自动收起；不再用弹窗挡住整个页面
+        Store.onAlert = () -> { if (!Store.marketAlert.isEmpty()) showMarketBanner(J.plain(Store.marketAlert)); };
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
             try { requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 7); } catch (Exception ignore) {}
         }
@@ -113,7 +130,7 @@ public class MainActivity extends Activity {
         rebuild(true);
         if (i == 0) { Store.loadMe(); Store.loadCheckIn(); Store.loadMyReports(); }
         else if (i == 1) { Store.loadTeam(); Store.loadChat(); }
-        else if (i == 2) { Store.loadStock(null); }
+        else if (i == 2) { Store.loadShop(); Store.loadMe(); Store.loadStock(null); }
         else if (i == 3) { Store.loadTitles(); }
         else if (i == 4) { Store.loadHealth(); Store.loadSpawn(); }
     }
@@ -135,12 +152,29 @@ public class MainActivity extends Activity {
         if (isFinishing()) return;
         Ui.accentIndex = Store.accentIndex; Ui.dark = Store.dark;
         root.setBackgroundColor(Ui.bg());
+        // 静默刷新（轮询/局部数据变化）前记住当前滚动位置，重建后恢复，绝不把用户弹回顶部
+        int keepY = -1;
+        boolean stickChatBottom = false;
+        if (!resetScroll) {
+            ScrollView oldScroll = findVerticalScroll(mainCol);
+            if (oldScroll != null) {
+                keepY = oldScroll.getScrollY();
+                // 聊天页：新消息到达时，如果原本就在底部（或首次加载），继续保持贴底；用户上翻看历史时不打扰
+                if (!adminOpen && !stockOpen && tab == 1 && Screens.chatSub < 2) {
+                    int oldMax = oldScroll.getChildCount() > 0 ? Math.max(0, oldScroll.getChildAt(0).getHeight() - oldScroll.getHeight()) : 0;
+                    stickChatBottom = oldMax == 0 || (oldMax - keepY) <= Ui.dp(96);
+                }
+            }
+        }
+        final int serial = ++rebuildSerial;
+        root.setBackgroundColor(Ui.bg());
         mainCol.removeAllViews();
         liveUpdater = null;
         currentScroll = null;
         if (!Store.loggedIn) {
             View v = Screens.login(this);
             mainCol.addView(v, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            lastSilentSig = Store.liveSig();
             return;
         }
         // 顶栏：对齐 iOS 原生 NavigationView（.inline 标题居中、17pt semibold、右侧 arrow.clockwise 刷新图标）
@@ -231,6 +265,19 @@ public class MainActivity extends Activity {
             bottomBar.addView(tabRow, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             mainCol.addView(bottomBar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         }
+        lastSilentSig = Store.liveSig();
+        final boolean chatBottom = (resetScroll || stickChatBottom) && !adminOpen && !stockOpen && tab == 1 && Screens.chatSub < 2;
+        if (keepY > 0 || chatBottom) {
+            final int ky = keepY;
+            mainCol.postDelayed(() -> {
+                if (serial != rebuildSerial || isFinishing()) return;
+                ScrollView ns = findVerticalScroll(contentWrap);
+                if (ns == null || ns.getChildCount() == 0) return;
+                int maxY = Math.max(0, ns.getChildAt(0).getHeight() - ns.getHeight());
+                if (chatBottom) ns.scrollTo(0, maxY);
+                else if (ky >= 0) ns.scrollTo(0, Math.min(ky, maxY));
+            }, 100);
+        }
     }
 
     public void refreshNow() {
@@ -248,7 +295,7 @@ public class MainActivity extends Activity {
             switch (tab) {
                 case 0: Store.loadMe(); Store.loadCheckIn(); Store.loadMyReports(); Store.toast("已刷新"); break;
                 case 1: Store.loadChat(); Store.loadTeam(); Store.loadOnline(); break;
-                case 2: Store.loadStock(null); break;
+                case 2: Store.loadShop(); Store.loadStock(null); break;
                 case 3: Store.loadTitles(); break;
                 default: Store.loadHealth(); Store.loadSpawn(); Store.toast("已刷新"); break;
             }
@@ -259,10 +306,22 @@ public class MainActivity extends Activity {
         if (isFinishing() || dialogOpen) return;
         if (liveUpdater != null) { liveUpdater.run(); return; }
         if (adminOpen || stockOpen) return;
+        if (!polling) return;
+        // 聊天页原地更新消息/在线列表：保留输入框、草稿和键盘，滚动位置由聊天视图自己维护
+        if (tab == 1 && Screens.chatSub < 2) {
+            String sig = Store.liveSig();
+            if (!sig.equals(lastSilentSig)) {
+                lastSilentSig = sig;
+                Screens.refreshChatLive();
+            }
+            return;
+        }
         View f = getCurrentFocus();
         if (f instanceof EditText) return;
-        if (!polling) return;
-        // 只做安静重建，不打断输入
+        // 数据没有任何变化就什么都不做；有变化才安静重建并恢复滚动位置
+        String sig = Store.liveSig();
+        if (sig.equals(lastSilentSig)) return;
+        lastSilentSig = sig;
         rebuild(false);
     }
 
@@ -270,6 +329,32 @@ public class MainActivity extends Activity {
     public void showToast(String text) {
         if (text == null || text.trim().isEmpty() || isFinishing()) return;
         Toast.makeText(this, text.trim(), Toast.LENGTH_SHORT).show();
+    }
+
+    private void showMarketBanner(String text) {
+        if (isFinishing() || root == null) return;
+        if (hideBanner != null) handler.removeCallbacks(hideBanner);
+        if (marketBanner != null) root.removeView(marketBanner);
+        LinearLayout card = Ui.row();
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setBackground(Ui.round(Color.argb(238, 15, 18, 23), 16));
+        card.setElevation(Ui.dp(8));
+        card.setPadding(Ui.dp(12), Ui.dp(10), Ui.dp(8), Ui.dp(10));
+        card.addView(Ui.tv("📈", 18, Color.WHITE), Ui.margins(Ui.wrap(), 0, 0, 8, 0));
+        TextView body = Ui.tv(text, 13, Color.WHITE);
+        body.setMaxLines(4);
+        card.addView(body, Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView close = Ui.tv("×", 20, Color.rgb(195, 202, 214), false, Gravity.CENTER);
+        close.setPadding(Ui.dp(10), Ui.dp(2), Ui.dp(6), Ui.dp(2));
+        card.addView(close);
+        final View view = card;
+        close.setOnClickListener(v -> { if (hideBanner != null) handler.removeCallbacks(hideBanner); root.removeView(view); if (marketBanner == view) marketBanner = null; });
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(Ui.dp(296), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.END);
+        lp.setMargins(Ui.dp(12), Ui.dp(8), Ui.dp(12), 0);
+        root.addView(card, lp);
+        marketBanner = card;
+        hideBanner = () -> { if (marketBanner == view) { root.removeView(view); marketBanner = null; } };
+        handler.postDelayed(hideBanner, 5000);
     }
 
     public void askNotifyPermission() {
