@@ -1,0 +1,29 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'top.nalxer.app'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "top.nalxer.app"
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName "26.13.90"
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}
