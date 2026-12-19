@@ -4,7 +4,7 @@
 
   var DEFAULT_SERVER = 'https://api.nalxer.top:49283';
 
-  var APP_VERSION = '26.13.90';
+  var APP_VERSION = '26.13.97';
   var DOWNLOAD_URL = 'https://nalxer.top/download.html';
   var TERMS_URL = 'https://nalxer.top/terms.html';
 
@@ -29,7 +29,7 @@
 
   var PAGE_TITLE = {
     me: ['我的数据', ''],
-    chat: ['社交', '公屏 / 队伍频道 / 队伍'],
+    chat: ['社交', '公屏 / 私聊 / 队伍频道 / 队伍'],
     shop: ['线上商店', '点卷 / 金币直接买'],
     title: ['头衔', 'LinuxTitle'],
     admin: ['服务器管理', '玩家 / 反馈 / 惩罚 / 假人 / 命令'],
@@ -61,6 +61,30 @@
     chatTeam: '',
     myTeams: [],
     chatTimer: 0,
+    privateFriends: [],
+    privateFriendsLoaded: false,
+    privateAvailable: true,
+    privateFriendsError: '',
+    privateFriendsBusy: false,
+    privateFriendsPending: false,
+    privateFriendsEpoch: 0,
+    privateFriendsFetchAt: 0,
+    privateFriendsRenderKey: '',
+    privateFriend: '',
+    privateMessages: [],
+    privateLast: 0,
+    privateThreadOnline: false,
+    privateThreadLoaded: false,
+    privateThreadError: '',
+    privateThreadBusy: false,
+    privateThreadPending: false,
+    privateThreadEpoch: 0,
+    privateThreadFetchAt: 0,
+    privateThreadRenderKey: '',
+    privateScrollPending: false,
+    privateSending: false,
+    privateSendSeq: 0,
+    privateSendError: '',
     adminTab: 'player',
     reportFilter: 'all',
     reportKind: 'bug',
@@ -159,6 +183,7 @@
     state.notifiedMax = 0;
     state.myTeams = [];
     state.reports = [];
+    resetPrivateState();
     persist();
     cryptoInit();
     renderServersUi();
@@ -701,6 +726,7 @@
       state.su = !!d.su;
       state.owner = !!d.owner;
       applyOwnerPanels();
+      resetPrivateState();
       persist();
       if (multiOn()) { slotSync(); renderServersUi(); }
       enterApp();
@@ -782,6 +808,7 @@
     state.me = null;
     state.chatMsgs = [];
     state.chatLast = 0;
+    resetPrivateState();
     localStorage.removeItem(LS.token);
     localStorage.removeItem(LS.name);
     localStorage.removeItem(LS.admin);
@@ -1889,6 +1916,549 @@
     return q;
   }
 
+  // ── 私聊：好友列表 + 与选中好友的记录 ─────────────────
+  function resetPrivateState() {
+    state.privateFriendsEpoch = (state.privateFriendsEpoch || 0) + 1;
+    state.privateThreadEpoch = (state.privateThreadEpoch || 0) + 1;
+    state.privateFriends = [];
+    state.privateFriendsLoaded = false;
+    state.privateAvailable = true;
+    state.privateFriendsError = '';
+    state.privateFriendsBusy = false;
+    state.privateFriendsPending = false;
+    state.privateFriendsFetchAt = 0;
+    state.privateFriendsRenderKey = '';
+    state.privateFriend = '';
+    state.privateMessages = [];
+    state.privateLast = 0;
+    state.privateThreadOnline = false;
+    state.privateThreadLoaded = false;
+    state.privateThreadError = '';
+    state.privateThreadBusy = false;
+    state.privateThreadPending = false;
+    state.privateThreadFetchAt = 0;
+    state.privateThreadRenderKey = '';
+    state.privateScrollPending = false;
+    state.privateSending = false;
+    state.privateSendSeq = (state.privateSendSeq || 0) + 1;
+    state.privateSendError = '';
+    var input = $('f-private');
+    if (input) input.value = '';
+    updatePrivateCount();
+  }
+
+  /** 离开私聊频道时让在途的好友 / 记录响应过期，保留已选好友和记录。 */
+  function cancelPrivateRequests() {
+    state.privateFriendsEpoch = (state.privateFriendsEpoch || 0) + 1;
+    state.privateFriendsBusy = false;
+    state.privateFriendsPending = false;
+    state.privateThreadEpoch = (state.privateThreadEpoch || 0) + 1;
+    state.privateThreadBusy = false;
+    state.privateThreadPending = false;
+  }
+
+  /** 清空当前选中的好友及私聊线程（其他好友收到的影响由 epoch 丢弃）。 */
+  function clearPrivateSelection() {
+    var had = !!state.privateFriend;
+    state.privateFriend = '';
+    state.privateThreadEpoch = (state.privateThreadEpoch || 0) + 1;
+    state.privateThreadBusy = false;
+    state.privateThreadPending = false;
+    state.privateThreadFetchAt = 0;
+    state.privateMessages = [];
+    state.privateLast = 0;
+    state.privateThreadOnline = false;
+    state.privateThreadLoaded = false;
+    state.privateThreadError = '';
+    state.privateSendError = '';
+    state.privateScrollPending = false;
+    state.privateThreadRenderKey = '';
+    if (had) {
+      var input = $('f-private');
+      if (input) input.value = '';
+      updatePrivateCount();
+    }
+  }
+
+  function privateFriendObj() {
+    var name = state.privateFriend || '';
+    if (!name) return null;
+    var list = state.privateFriends || [];
+    for (var i = 0; i < list.length; i++) {
+      if (list[i] && list[i].name === name) return list[i];
+    }
+    return null;
+  }
+
+  function privateSelectedOnline() {
+    var f = privateFriendObj();
+    if (!f) return false;
+    // 好友列表和私聊线程都确认在线才允许发送；任一方刚报离线都立即锁输入。
+    return !!(f.online && state.privateThreadOnline);
+  }
+
+  function privateErrText(r, fallback) {
+    if (r && r.data && r.data.message) return r.data.message;
+    if (r && r.status) return fallback + '（HTTP ' + r.status + '）';
+    return fallback;
+  }
+
+  function privateTime(m) {
+    var raw = Number(m && m.time);
+    if (!isFinite(raw) || raw <= 0) raw = Date.now();
+    else if (raw < 100000000000) raw = raw * 1000;
+    var t = new Date(raw);
+    return pad(t.getHours()) + ':' + pad(t.getMinutes());
+  }
+
+  function privateSource(src) {
+    if (src === 'app') return 'App';
+    if (src === 'game') return '游戏';
+    return src ? String(src) : '';
+  }
+
+  function privateNearBottom() {
+    var box = $('private-list');
+    if (!box) return true;
+    return box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+  }
+
+  function scrollPrivateBottom() {
+    var go = function () {
+      if (state.chatChannel !== 'private') return;
+      var box = $('private-list');
+      if (box) box.scrollTop = box.scrollHeight;
+    };
+    go();
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(go);
+    setTimeout(go, 60);
+    setTimeout(go, 200);
+  }
+
+  function updatePrivateCount() {
+    var input = $('f-private');
+    var count = $('private-count');
+    if (count) count.textContent = String((input && input.value) ? input.value.length : 0) + '/300';
+  }
+
+  function loadPrivateFriends(reset) {
+    if (state.chatChannel !== 'private') return;
+    if (reset) {
+      state.privateFriendsEpoch = (state.privateFriendsEpoch || 0) + 1;
+      state.privateFriendsBusy = false;
+      state.privateFriendsPending = false;
+      state.privateFriendsFetchAt = 0;
+      state.privateFriendsRenderKey = '';
+    }
+    if (state.privateFriendsBusy) {
+      if (Date.now() - (state.privateFriendsFetchAt || 0) > 8000) {
+        state.privateFriendsEpoch = (state.privateFriendsEpoch || 0) + 1;
+        state.privateFriendsBusy = false;
+        state.privateFriendsPending = false;
+      } else {
+        state.privateFriendsPending = true;
+        return;
+      }
+    }
+    var epoch = state.privateFriendsEpoch;
+    state.privateFriendsBusy = true;
+    state.privateFriendsFetchAt = Date.now();
+    api('/api/friends').then(function (r) {
+      if (epoch !== state.privateFriendsEpoch) return;
+      var d = r.data || {};
+      if (r.status >= 400 || !d.ok) {
+        state.privateFriendsLoaded = true;
+        state.privateFriendsError = privateErrText(r, '好友列表加载失败');
+      } else if (d.available === false) {
+        state.privateFriendsLoaded = true;
+        state.privateAvailable = false;
+        state.privateFriendsError = '';
+        state.privateFriends = [];
+        if (state.privateFriend) clearPrivateSelection();
+      } else {
+        state.privateFriendsLoaded = true;
+        state.privateAvailable = true;
+        state.privateFriendsError = '';
+        var raw = Array.isArray(d.friends) ? d.friends : [];
+        var list = [];
+        var seen = {};
+        raw.forEach(function (f) {
+          if (!f || typeof f.name !== 'string') return;
+          var name = f.name;
+          if (!name || seen[name]) return;
+          seen[name] = 1;
+          list.push({
+            name: name,
+            online: f.online === true,
+            lastText: typeof f.lastText === 'string' ? f.lastText : '',
+            lastTime: Number(f.lastTime) || 0,
+            lastFrom: typeof f.lastFrom === 'string' ? f.lastFrom : ''
+          });
+        });
+        state.privateFriends = list;
+        // 被删好友 / 对方解除好友后，不能继续把输入发给他
+        if (state.privateFriend && !seen[state.privateFriend]) clearPrivateSelection();
+        else if (state.privateFriend) state.privateThreadOnline = !!privateFriendObj().online;
+      }
+      state.privateFriendsRenderKey = '';
+      renderPrivateView();
+    }).catch(function (e) {
+      if (epoch !== state.privateFriendsEpoch) return;
+      state.privateFriendsError = (e && e.message) || '好友列表加载失败';
+      state.privateFriendsRenderKey = '';
+      renderPrivateView();
+    }).then(function () {
+      if (epoch !== state.privateFriendsEpoch) return;
+      state.privateFriendsBusy = false;
+      if (state.privateFriendsPending) {
+        state.privateFriendsPending = false;
+        setTimeout(function () {
+          if (state.chatChannel === 'private') loadPrivateFriends();
+        }, 150);
+      }
+    });
+  }
+
+  function loadPrivateThread(reset) {
+    if (state.chatChannel !== 'private' || !state.privateFriend) return;
+    if (reset) {
+      state.privateThreadEpoch = (state.privateThreadEpoch || 0) + 1;
+      state.privateThreadBusy = false;
+      state.privateThreadPending = false;
+      state.privateThreadFetchAt = 0;
+      state.privateMessages = [];
+      state.privateLast = 0;
+      state.privateThreadLoaded = false;
+      state.privateThreadError = '';
+      state.privateSendError = '';
+      state.privateScrollPending = true;
+      state.privateThreadRenderKey = '';
+    }
+    if (state.privateThreadBusy) {
+      if (Date.now() - (state.privateThreadFetchAt || 0) > 8000) {
+        state.privateThreadEpoch = (state.privateThreadEpoch || 0) + 1;
+        state.privateThreadBusy = false;
+        state.privateThreadPending = false;
+      } else {
+        state.privateThreadPending = true;
+        return;
+      }
+    }
+    var friend = state.privateFriend;
+    var epoch = state.privateThreadEpoch;
+    var since = reset ? 0 : (state.privateLast || 0);
+    state.privateThreadBusy = true;
+    state.privateThreadFetchAt = Date.now();
+    var url = '/api/chat?channel=private&friend=' + encodeURIComponent(friend) +
+      '&since=' + encodeURIComponent(String(since)) + '&limit=80';
+    api(url).then(function (r) {
+      if (epoch !== state.privateThreadEpoch || friend !== state.privateFriend) return;
+      var d = r.data || {};
+      if (r.status >= 400 || !d.ok) {
+        state.privateThreadLoaded = true;
+        state.privateThreadError = privateErrText(r, '私聊记录加载失败');
+        renderPrivateView();
+        return;
+      }
+      state.privateThreadError = '';
+      state.privateThreadLoaded = true;
+      if (typeof d.friendOnline !== 'undefined') {
+        state.privateThreadOnline = d.friendOnline === true;
+        // 以最新一次私聊响应同步好友徽标，避免列表轮询稍慢时状态不一致。
+        var ff = privateFriendObj();
+        if (ff) ff.online = state.privateThreadOnline;
+      }
+      // 私聊模式同样跟随服务端的禁言状态，不必先切回公屏。
+      applyMute(d);
+      var msgs = Array.isArray(d.messages) ? d.messages : [];
+      var stick = state.privateScrollPending || privateNearBottom();
+      if (d.reset || reset) {
+        state.privateMessages = [];
+        state.privateLast = 0;
+      }
+      var seen = {};
+      (state.privateMessages || []).forEach(function (m) { if (m && m.id) seen[m.id] = 1; });
+      var fresh = [];
+      msgs.forEach(function (m) {
+        if (!m || typeof m !== 'object') return;
+        if (m.id && seen[m.id]) return;
+        if (m.id) seen[m.id] = 1;
+        fresh.push(m);
+        var id = Number(m.id) || 0;
+        if (id > (state.privateLast || 0)) state.privateLast = id;
+      });
+      var last = Number(d.last) || 0;
+      if (last > (state.privateLast || 0)) state.privateLast = last;
+      if (fresh.length) state.privateMessages = state.privateMessages.concat(fresh).slice(-300);
+      if (fresh.length && stick) state.privateScrollPending = true;
+      renderPrivateView();
+    }).catch(function (e) {
+      if (epoch !== state.privateThreadEpoch || friend !== state.privateFriend) return;
+      state.privateThreadLoaded = true;
+      state.privateThreadError = (e && e.message) || '私聊记录加载失败';
+      renderPrivateView();
+    }).then(function () {
+      if (epoch !== state.privateThreadEpoch || friend !== state.privateFriend) return;
+      state.privateThreadBusy = false;
+      if (state.privateThreadPending) {
+        state.privateThreadPending = false;
+        setTimeout(function () {
+          if (state.chatChannel === 'private' && state.privateFriend === friend) loadPrivateThread();
+        }, 150);
+      }
+    });
+  }
+
+  function loadPrivate(reset) {
+    if (state.chatChannel !== 'private') return;
+    loadPrivateFriends(reset);
+    loadPrivateThread(reset);
+    renderPrivateView();
+  }
+
+  function selectPrivateFriend(name) {
+    name = String(name || '');
+    if (!name || name === state.privateFriend) return;
+    state.privateFriend = name;
+    state.privateThreadEpoch = (state.privateThreadEpoch || 0) + 1;
+    state.privateThreadBusy = false;
+    state.privateThreadPending = false;
+    state.privateThreadFetchAt = 0;
+    state.privateMessages = [];
+    state.privateLast = 0;
+    state.privateThreadLoaded = false;
+    state.privateThreadError = '';
+    state.privateSendError = '';
+    state.privateThreadRenderKey = '';
+    state.privateScrollPending = true;
+    var f = privateFriendObj();
+    state.privateThreadOnline = !!(f && f.online);
+    var input = $('f-private');
+    if (input) input.value = '';
+    updatePrivateCount();
+    renderPrivateView();
+    loadPrivateThread(true);
+  }
+
+  function retryPrivate() {
+    if (state.chatChannel !== 'private') return;
+    state.privateSendError = '';
+    state.privateFriendsRenderKey = '';
+    state.privateThreadRenderKey = '';
+    loadPrivate(true);
+  }
+
+  function renderPrivateFriends(force) {
+    var box = $('private-friends');
+    if (!box) return;
+    var err = $('private-friends-error');
+    if (err) {
+      var et = state.privateFriendsError ? ('好友列表刷新失败：' + state.privateFriendsError) : '';
+      if (err.textContent !== et) err.textContent = et;
+      err.classList.toggle('hidden', !et);
+    }
+    var friends = state.privateFriends || [];
+    var key = [
+      state.privateFriendsLoaded ? 1 : 0,
+      state.privateAvailable === false ? 0 : 1,
+      state.privateFriend,
+      state.privateFriendsError ? 1 : 0
+    ].join('|');
+    friends.forEach(function (f) {
+      key += '~' + f.name + ':' + (f.online ? 1 : 0) + ':' + (f.lastText || '');
+    });
+    if (!force && key === state.privateFriendsRenderKey && box.childNodes.length) return;
+    state.privateFriendsRenderKey = key;
+    if (state.privateAvailable === false) {
+      box.innerHTML = '<p class="private-inline-msg">好友功能暂不可用</p>';
+      return;
+    }
+    if (!friends.length) {
+      if (!state.privateFriendsLoaded) {
+        box.innerHTML = '<p class="private-inline-msg">正在加载好友…</p>';
+      } else if (state.privateFriendsError) {
+        box.innerHTML = '';
+      } else {
+        box.innerHTML = '<p class="private-inline-msg">还没有好友，在游戏里添加好友后就能私聊了</p>';
+      }
+      return;
+    }
+    box.innerHTML = friends.map(function (f) {
+      var active = f.name === state.privateFriend;
+      var tip = f.lastText ? ('最近消息：' + plain(f.lastText)) : '';
+      return '<button type="button" class="private-friend-btn' + (active ? ' active' : '') +
+        '" data-privatefriend="' + esc(f.name) + '" role="option" aria-selected="' + (active ? 'true' : 'false') +
+        '" title="' + esc(tip) + '">' +
+        '<span class="private-friend-dot' + (f.online ? ' online' : '') + '" aria-hidden="true"></span>' +
+        '<span class="private-friend-name">' + esc(plain(f.name)) + '</span>' +
+        '<span class="private-friend-state' + (f.online ? ' online' : '') + '">' + (f.online ? '在线' : '离线') + '</span>' +
+        '</button>';
+    }).join('');
+  }
+
+  function renderPrivateControls(has, online) {
+    var input = $('f-private');
+    var btn = $('btn-private-send');
+    var hint = $('private-input-hint');
+    var muted = !!state.muted;
+    var usable = !!has && !!online && !muted;
+    var f = privateFriendObj();
+    if (input) {
+      input.disabled = !usable;
+      input.maxLength = 300;
+      if (!has) input.placeholder = state.privateAvailable === false ? '好友功能暂不可用' : '请先选择一位好友';
+      else if (!online) input.placeholder = '对方已离线，仅可查看历史消息';
+      else if (muted) input.placeholder = '你已被禁言，暂时不能发送';
+      else input.placeholder = '给 ' + plain((f && f.name) || state.privateFriend) + ' 发私聊…';
+    }
+    if (btn) btn.disabled = !usable || !!state.privateSending;
+    if (hint) {
+      var text;
+      if (!has) text = state.privateAvailable === false ? '好友功能暂不可用' : '请先选择一位好友';
+      else if (!online) text = '对方已离线，仅可查看历史消息';
+      else if (muted) text = '你已被禁言，暂时不能发送私聊消息';
+      else if (state.privateSending) text = '正在发送…';
+      else text = '在线 · 可以发送私聊消息';
+      if (hint.textContent !== text) hint.textContent = text;
+      hint.className = 'private-input-hint' + (has && !online ? ' offline' : (usable ? ' online' : ''));
+    }
+    updatePrivateCount();
+  }
+
+  function renderPrivateView(force) {
+    if (state.chatChannel !== 'private') return;
+    renderPrivateFriends(force);
+    var f = privateFriendObj();
+    var has = !!f;
+    var online = has && privateSelectedOnline();
+    var title = $('private-friend-name');
+    if (title) title.textContent = has ? plain(f.name) : '选择好友';
+    var st = $('private-friend-state');
+    if (st) {
+      var stText = has ? (online ? '在线' : '离线') : '未选择';
+      if (st.textContent !== stText) st.textContent = stText;
+      st.className = 'private-thread-state' + (has ? (online ? ' online' : ' offline') : '');
+    }
+    var preview = $('private-friend-preview');
+    if (preview) {
+      var pv = has && f.lastText ? ('最近：' + plain(f.lastText)) : '';
+      if (preview.textContent !== pv) preview.textContent = pv;
+      preview.classList.toggle('hidden', !pv);
+    }
+    renderPrivateControls(has, online);
+    var notice = $('private-notice');
+    var noteText = has ? (state.privateThreadError || state.privateSendError || '') : '';
+    if (notice) {
+      if (notice.textContent !== noteText) notice.textContent = noteText;
+      notice.classList.toggle('hidden', !noteText);
+    }
+    var retry = $('btn-private-retry');
+    if (retry) retry.classList.toggle('hidden', !(state.privateFriendsError || state.privateThreadError || state.privateSendError));
+    var box = $('private-list');
+    if (!box) return;
+    var msgs = state.privateMessages || [];
+    var firstId = msgs.length ? (msgs[0] && msgs[0].id) || 0 : 0;
+    var lastId = msgs.length ? (msgs[msgs.length - 1] && msgs[msgs.length - 1].id) || 0 : 0;
+    var key = [
+      state.privateThreadEpoch, state.privateFriend, msgs.length, firstId, lastId,
+      state.privateThreadLoaded ? 1 : 0, state.privateThreadError, has ? 1 : 0, online ? 1 : 0
+    ].join('|');
+    if (force || key !== state.privateThreadRenderKey || !box.childNodes.length) {
+      state.privateThreadRenderKey = key;
+      if (!has) {
+        box.innerHTML = '<p class="empty private-empty">选择一位好友，查看你们的私聊记录</p>';
+      } else if (msgs.length) {
+        box.innerHTML = msgs.map(function (m) {
+          if (!m || typeof m !== 'object') return '';
+          var mine = String(m.name == null ? '' : m.name) === String(state.name == null ? '' : state.name);
+          var src = privateSource(m.source);
+          var meta = esc(plain(m.name == null ? '' : m.name)) + ' · ' + privateTime(m) +
+            (src ? ' · ' + esc(src) : '');
+          return '<div class="private-msg' + (mine ? ' mine' : '') + '">' +
+            '<div class="private-msg-meta">' + meta + '</div>' +
+            '<div class="private-msg-bubble">' + esc(m.text == null ? '' : m.text) + '</div></div>';
+        }).join('');
+      } else if (state.privateThreadError) {
+        box.innerHTML = '<p class="empty private-empty">私聊记录暂时无法加载</p>';
+      } else if (!state.privateThreadLoaded) {
+        box.innerHTML = '<p class="empty private-empty">正在加载私聊记录…</p>';
+      } else {
+        box.innerHTML = '<p class="empty private-empty">' +
+          (online ? '还没有私聊消息，打个招呼吧' : '还没有私聊记录') + '</p>';
+      }
+    }
+    if (has && state.privateScrollPending) {
+      state.privateScrollPending = false;
+      scrollPrivateBottom();
+    }
+  }
+
+  function sendPrivate() {
+    if (state.chatChannel !== 'private') return;
+    var friend = state.privateFriend;
+    if (!friend || !privateFriendObj()) { toast('请先选择一位好友'); return; }
+    if (state.muted) { renderMute(); renderPrivateView(); toast('你已被禁言，现在不能说话'); return; }
+    if (!privateSelectedOnline()) {
+      renderPrivateView();
+      toast('对方已离线，仅可查看历史消息');
+      return;
+    }
+    if (state.privateSending) return;
+    var input = $('f-private');
+    if (!input) return;
+    var text = input.value.trim();
+    if (!text) return;
+    if (text.length > 300) text = text.slice(0, 300);
+    var seq = (state.privateSendSeq || 0) + 1;
+    state.privateSendSeq = seq;
+    var epoch = state.privateThreadEpoch;
+    state.privateSending = true;
+    state.privateSendError = '';
+    renderPrivateControls(true, true);
+    var reload = false;
+    api('/api/chat', { body: { text: text, channel: 'private', friend: friend } }).then(function (r) {
+      if (seq !== state.privateSendSeq) return;
+      var d = r.data || {};
+      if (r.status >= 400 || !d.ok) {
+        var msg = privateErrText(r, '发送失败，请稍后重试');
+        if (friend === state.privateFriend) state.privateSendError = msg;
+        if (r.status === 409) {
+          if (friend === state.privateFriend) {
+            state.privateThreadOnline = false;
+            var ff = privateFriendObj();
+            if (ff) ff.online = false;
+          }
+          loadPrivateFriends();
+        } else if (r.status === 403) {
+          loadPrivateFriends();
+        }
+        toast(msg);
+        return;
+      }
+      if (friend === state.privateFriend && epoch === state.privateThreadEpoch) {
+        if (input.value.trim() === text) {
+          input.value = '';
+          updatePrivateCount();
+        }
+        state.privateScrollPending = true;
+        reload = true;
+      }
+      toast(d.message || ('已发送给 ' + plain(friend)));
+    }).catch(function (e) {
+      if (seq !== state.privateSendSeq) return;
+      var msg = (e && e.message) || '发送失败，请稍后重试';
+      if (friend === state.privateFriend) state.privateSendError = msg;
+      toast(msg);
+    }).then(function () {
+      if (seq !== state.privateSendSeq) return;
+      state.privateSending = false;
+      if (reload && state.chatChannel === 'private' && friend === state.privateFriend && epoch === state.privateThreadEpoch) {
+        loadPrivateThread();
+      }
+      renderPrivateView();
+    });
+  }
+
   /** 社交页：在线玩家列表（/api/online） */
   /** 社交页右上角 / 面板标题 → 在线玩家整页。 */
   function openOnlinePage() {
@@ -2019,6 +2589,7 @@
   }
 
   function loadChat(reset) {
+    if (state.chatChannel === 'private') { loadPrivate(reset); return; }
     if (state.chatChannel === 'team' && !state.chatTeam) {
       renderChat();
       return;
@@ -2090,6 +2661,7 @@
       loadTeam();
       return;
     }
+    if (state.chatChannel === 'private' && ch !== 'private') cancelPrivateRequests();
     state.pendingChannel = '';
     state.chatChannel = ch;
     state.chatLast = 0;
@@ -2107,6 +2679,9 @@
       backTop();
       setTimeout(backTop, 60);
       setTimeout(backTop, 240);
+    } else if (ch === 'private') {
+      renderPrivateView();
+      loadPrivate(true);
     } else {
       renderChat();
       loadChat();
@@ -2160,6 +2735,7 @@
       var bar0 = document.querySelector('.chat-input-bar');
       if (bar0) bar0.classList.remove('hidden');
       renderChatChannels();
+      if (state.chatChannel === 'private') renderPrivateView();
       return;
     }
     var left = muteLeftNow();
@@ -2167,6 +2743,8 @@
     box.classList.remove('hidden');
     var bar = document.querySelector('.chat-input-bar');
     if (bar) bar.classList.add('hidden');
+    renderChatChannels();
+    if (state.chatChannel === 'private') renderPrivateView();
   }
 
   function renderChatChannels() {
@@ -2183,16 +2761,22 @@
     }
     var team = state.chatChannel === 'team';
     var manage = state.chatChannel === 'manage';
+    var priv = state.chatChannel === 'private';
     Array.prototype.forEach.call(document.querySelectorAll('#chat-channels .seg-btn'), function (b) {
       b.classList.toggle('active', b.getAttribute('data-chat') === state.chatChannel);
     });
-    $('chat-title').textContent = manage ? '队伍' : (team ? '队伍频道' : '服务器公屏');
+    $('chat-title').textContent = priv ? '私聊' : (manage ? '队伍' : (team ? '队伍频道' : '服务器公屏'));
     $('f-chat').placeholder = team ? '和队友说点什么…' : '说点什么…';
-    $('chat-list').classList.toggle('hidden', manage);
-    document.querySelector('.chat-input-bar').classList.toggle('hidden', manage || state.muted);
+    $('chat-list').classList.toggle('hidden', manage || priv);
+    document.querySelector('.chat-input-bar').classList.toggle('hidden', manage || state.muted || priv);
     if ($('chat-team-view')) $('chat-team-view').classList.add('hidden');
     if ($('team-manage')) $('team-manage').classList.toggle('hidden', !manage);
-    if ($('chat-online')) $('chat-online').classList.toggle('hidden', manage);
+    if ($('chat-online')) $('chat-online').classList.toggle('hidden', manage || priv);
+    if ($('btn-online-open')) $('btn-online-open').classList.toggle('hidden', priv);
+    var onlinePanel = document.querySelector('.online-panel');
+    if (onlinePanel) onlinePanel.classList.toggle('private-hide', priv);
+    if ($('chat-private')) $('chat-private').classList.toggle('hidden', !priv);
+    if ($('chat-muted')) $('chat-muted').classList.toggle('hidden', priv || !state.muted);
     if (typeof syncSegs === 'function') setTimeout(function () { syncSegs(true); }, 20);
     if (dropped) {
       state.chatMsgs = [];
@@ -2224,6 +2808,7 @@
     } else {
       hint.classList.add('hidden');
     }
+    if (priv) renderPrivateView();
   }
 
   /** 聊天页「我的队伍」：只读，管理在底栏「队伍」页。 */
@@ -2547,6 +3132,7 @@
   }
 
   function sendChat() {
+    if (state.chatChannel === 'private') { sendPrivate(); return; }
     if (state.muted) { renderMute(); toast('你已被禁言，现在不能说话'); return; }
     state.chatScrollPending = true;
     var input = $('f-chat');
@@ -3529,6 +4115,16 @@
       openLinux();
     });
     $('btn-chat-send').addEventListener('click', sendChat);
+    if ($('btn-private-send')) $('btn-private-send').addEventListener('click', sendPrivate);
+    if ($('btn-private-retry')) $('btn-private-retry').addEventListener('click', retryPrivate);
+    if ($('f-private')) {
+      $('f-private').addEventListener('input', updatePrivateCount);
+      $('f-private').addEventListener('keydown', function (e) {
+        if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return;
+        e.preventDefault();
+        sendPrivate();
+      });
+    }
     $('btn-transfer').addEventListener('click', openTransfer);
     $('btn-transfer-go').addEventListener('click', doTransfer);
     $('btn-transfer-close').addEventListener('click', closeTransfer);
@@ -3579,7 +4175,7 @@
     }, true);
 
     document.addEventListener('click', function (ev) {
-      var t = ev.target.closest ? ev.target.closest('[data-linux-op],[data-chat],[data-chatteam],[data-tact],[data-team],[data-leave],[data-join],[data-apply],[data-decide],[data-tset],[data-kick],[data-title],[data-group],[data-cmd],[data-theme-style],[data-accent]') : null;
+      var t = ev.target.closest ? ev.target.closest('[data-linux-op],[data-chat],[data-chatteam],[data-privatefriend],[data-tact],[data-team],[data-leave],[data-join],[data-apply],[data-decide],[data-tset],[data-kick],[data-title],[data-group],[data-cmd],[data-theme-style],[data-accent]') : null;
       if (!t) return;
       if (t.hasAttribute('data-theme-style')) { setSkin(t.getAttribute('data-theme-style')); return; }
       if (t.hasAttribute('data-accent')) { setAccent(t.getAttribute('data-accent')); return; }
@@ -3588,6 +4184,7 @@
         return;
       }
       if (t.hasAttribute('data-chat')) { setChatChannel(t.getAttribute('data-chat')); return; }
+      if (t.hasAttribute('data-privatefriend')) { selectPrivateFriend(t.getAttribute('data-privatefriend')); return; }
       if (t.hasAttribute('data-chatteam')) {
         state.chatTeam = t.getAttribute('data-chatteam');
         state.chatLast = 0;

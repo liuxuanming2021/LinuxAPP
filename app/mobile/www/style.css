@@ -1631,3 +1631,161 @@ body[data-skin="miuix"] #f-team-name {
 .upgrade-box{margin:10px 0 0;padding:12px 14px;border-radius:12px;background:rgba(255,159,10,.12);border:1px solid rgba(255,159,10,.38);color:#b45309;font-size:13px;line-height:1.65}
 .upgrade-box b{display:block;font-size:14px;margin-bottom:2px;color:#92400e}
 .upgrade-box a{color:#2563eb;font-weight:600;text-decoration:none}
+
+/* ── 26.13.97：私聊（好友条 + 记录 + 固定输入栏）────────── */
+.online-panel.private-hide { display: none !important; }
+.chat-private {
+  display: flex; flex-direction: column; gap: 8px;
+  flex: 1 1 auto; min-height: 0;
+  padding-bottom: 4px;
+}
+.private-friends {
+  display: flex; flex-wrap: nowrap; align-items: center; gap: 8px;
+  overflow-x: auto; overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  padding: 2px 1px 5px;
+  scrollbar-width: none;
+}
+.private-friends::-webkit-scrollbar { display: none; }
+.private-friend-btn {
+  flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px;
+  max-width: 210px; padding: 7px 11px;
+  border-radius: 999px; border: 1px solid var(--card-b);
+  background: var(--bg-soft); color: var(--text);
+  font-size: 13px; font-weight: 500; line-height: 1.25;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.private-friend-btn.active {
+  border-color: var(--accent); background: var(--accent-soft);
+  color: var(--accent); font-weight: 600;
+}
+.private-friend-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.private-friend-dot {
+  flex: none; width: 8px; height: 8px; border-radius: 50%;
+  background: var(--muted); opacity: 0.55;
+}
+.private-friend-dot.online { background: var(--green); opacity: 1; }
+.private-friend-name {
+  min-width: 0; max-width: 132px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.private-friend-state { flex: none; font-size: 11px; color: var(--muted); }
+.private-friend-state.online { color: var(--green); }
+.private-inline-msg {
+  margin: 0; padding: 4px 2px;
+  color: var(--muted); font-size: 12.5px; line-height: 1.55;
+}
+.private-error, .private-message-error {
+  padding: 8px 11px; border-radius: 10px;
+  background: var(--red-soft); color: var(--red);
+  font-size: 12.5px; line-height: 1.45; overflow-wrap: anywhere;
+}
+.private-thread-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  min-height: 30px; padding: 1px 2px 0;
+}
+.private-thread-title {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 7px;
+  min-width: 0; flex: 1 1 auto;
+}
+.private-thread-name {
+  font-size: 16px; font-weight: 700; color: var(--text);
+  overflow-wrap: anywhere;
+}
+.private-thread-state {
+  display: inline-flex; align-items: center; flex: none;
+  padding: 3px 8px; border-radius: 999px;
+  font-size: 11.5px; line-height: 1.2; white-space: nowrap;
+  background: var(--chip, rgba(127, 127, 127, 0.14)); color: var(--muted);
+}
+.private-thread-state.online { background: rgba(18, 153, 106, 0.13); color: var(--green); }
+.private-thread-state.offline { background: var(--red-soft); color: var(--red); }
+.private-friend-preview {
+  padding: 0 2px; color: var(--muted); font-size: 12px; line-height: 1.4;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.private-list {
+  display: flex; flex-direction: column; gap: 9px;
+  flex: 1 1 auto; align-self: stretch;
+  /* 输入栏与底栏之外的固定高度约 455px：列表自身滚动，整页不随消息增高或聚焦跳动 */
+  min-height: 110px; max-height: calc(100dvh - 460px);
+  overflow-y: auto; overflow-x: hidden;
+  overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+  padding: 6px 2px 12px;
+  scrollbar-width: thin;
+}
+.private-empty { margin: auto 0; padding: 18px 8px; line-height: 1.6; }
+.private-msg {
+  display: flex; flex-direction: column; align-items: flex-start;
+  align-self: flex-start; max-width: 84%; min-width: 0;
+}
+.private-msg.mine { align-self: flex-end; align-items: flex-end; text-align: right; }
+.private-msg-meta {
+  max-width: 100%; margin: 0 4px 3px;
+  color: var(--muted); font-size: 11.5px; line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.private-msg-bubble {
+  box-sizing: border-box; max-width: 100%;
+  padding: 9px 13px; border-radius: 14px;
+  background: var(--bg-soft); border: 1px solid var(--card-b); color: var(--text);
+  font-size: 14.5px; line-height: 1.45; text-align: left;
+  white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word;
+}
+.private-msg.mine .private-msg-bubble {
+  background: var(--accent); border-color: transparent; color: var(--accent-text);
+}
+.private-input-bar {
+  position: -webkit-sticky;
+  position: sticky;
+  bottom: calc(var(--tab-h) + var(--safe-b));
+  z-index: 24;
+  display: flex; flex-direction: column; gap: 7px;
+  padding: 7px 0 6px;
+  background: linear-gradient(180deg, transparent, var(--bg) 28%);
+}
+.private-input-meta {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 0 2px;
+}
+.private-input-hint {
+  min-width: 0; color: var(--muted); font-size: 12px; line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.private-input-hint.online { color: var(--green); }
+.private-input-hint.offline { color: var(--red); }
+.private-count {
+  flex: none; color: var(--muted); font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+.private-input-row { display: flex; align-items: center; gap: 8px; }
+#f-private {
+  flex: 1 1 auto; min-width: 0; width: 100%;
+  box-sizing: border-box; padding: 13px 14px;
+  font-size: 16px; color: var(--text); background: var(--input-bg);
+  border: 1px solid var(--card-b); border-radius: 13px; outline: none;
+  -webkit-appearance: none; appearance: none;
+}
+#f-private:focus { border-color: var(--accent); }
+#f-private:disabled { opacity: 0.6; cursor: not-allowed; }
+.private-input-row .btn {
+  flex: 0 0 auto; min-width: 76px; padding: 13px 12px; font-size: 15px;
+}
+.private-input-row .btn[disabled] { opacity: 0.5; cursor: not-allowed; transform: none; }
+.private-input-row .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+body[data-skin="ios"] .private-msg-bubble { border-radius: 18px; }
+body[data-skin="miuix"] .private-msg-bubble { border-radius: 18px; }
+body[data-skin="miuix"] #f-private { border-radius: 999px; padding-left: 16px; padding-right: 16px; }
+body[data-skin="miuix"] .private-input-row .btn { border-radius: 999px; }
+/* 老系统没有 flex gap：给相邻好友 / 按钮补间距 */
+html.no-flex-gap .private-friends > * + * { margin-left: 8px; }
+html.no-flex-gap .private-input-row .btn { margin-left: 8px; }
+html.no-flex-gap .private-input-bar {
+  position: fixed; left: 14px; right: 14px;
+  bottom: calc(var(--tab-h) + var(--safe-b) + 6px);
+  padding: 8px 0;
+}
+body[data-nav="float"] .private-input-bar {
+  bottom: calc(var(--tab-h) + var(--safe-b) + 20px);
+}

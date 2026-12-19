@@ -163,7 +163,7 @@ public class MainActivity extends Activity {
             if (oldScroll != null) {
                 keepY = oldScroll.getScrollY();
                 // 聊天页：新消息到达时，如果原本就在底部（或首次加载），继续保持贴底；用户上翻看历史时不打扰
-                if (!adminOpen && !stockOpen && tab == 1 && Screens.chatSub < 2) {
+                if (!adminOpen && !stockOpen && tab == 1 && Screens.isChatFeed()) {
                     int oldMax = oldScroll.getChildCount() > 0 ? Math.max(0, oldScroll.getChildAt(0).getHeight() - oldScroll.getHeight()) : 0;
                     stickChatBottom = oldMax == 0 || (oldMax - keepY) <= Ui.dp(96);
                 }
@@ -269,7 +269,7 @@ public class MainActivity extends Activity {
             mainCol.addView(bottomBar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         }
         lastSilentSig = Store.pageSig();
-        final boolean chatBottom = (resetScroll || stickChatBottom) && !adminOpen && !stockOpen && tab == 1 && Screens.chatSub < 2;
+        final boolean chatBottom = (resetScroll || stickChatBottom) && !adminOpen && !stockOpen && tab == 1 && Screens.isChatFeed();
         if (keepY > 0 && !chatBottom) {
             ScrollView ns = findVerticalScroll(contentWrap);
             if (ns instanceof Ui.KeepScrollView) {
@@ -313,12 +313,13 @@ public class MainActivity extends Activity {
         if (liveUpdater != null) { liveUpdater.run(); return; }
         if (adminOpen || stockOpen) return;
         if (!polling) return;
-        // 聊天页原地更新消息/在线列表：保留输入框、草稿和键盘，滚动位置由聊天视图自己维护
-        if (tab == 1 && Screens.chatSub < 2) {
+        // 聊天页原地更新消息/在线列表/好友与私聊会话：保留输入框、草稿和键盘，滚动位置由聊天视图自己维护
+        if (tab == 1 && Screens.isLiveChat()) {
             String sig = Store.liveSig();
             if (!sig.equals(lastSilentSig)) {
                 lastSilentSig = sig;
-                Screens.refreshChatLive();
+                if (Screens.chatSub == 1) Screens.refreshPrivateLive();
+                else Screens.refreshChatLive();
             }
             return;
         }
@@ -374,7 +375,7 @@ public class MainActivity extends Activity {
         String ch = J.s(m, "channel", "world");
         boolean isTeamMsg = "team".equals(ch);
         if ("team".equals(Store.channel) != isTeamMsg) return; // 不在当前频道
-        boolean inChat = tab == 1 && !adminOpen && !stockOpen && Screens.chatSub < 2;
+        boolean inChat = tab == 1 && !adminOpen && !stockOpen && Screens.isLiveChat();
         if (inChat) return;
         String who = J.s(m, "name"), text = J.s(m, "text");
         if (Store.notifyInApp) showToast(who + "：" + text);

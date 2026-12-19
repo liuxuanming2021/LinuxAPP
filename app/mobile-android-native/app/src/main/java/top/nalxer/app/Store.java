@@ -67,6 +67,19 @@ public final class Store {
     private static volatile boolean chatBusy = false;
     /** 聊天请求代次：切换公屏/队伍时递增，旧频道晚到的响应直接丢弃，不能串到新频道。 */
     private static volatile int chatEpoch = 0;
+    // 私聊：独立于公屏/队伍频道，切换好友或频道后旧响应一律丢弃
+    public static List<JSONObject> privateFriends = new ArrayList<>();
+    public static List<JSONObject> privateMessages = new ArrayList<>();
+    public static boolean privateLoaded = false, privateAvailable = true;
+    public static boolean privateFriendOnline = false, privateThreadLoaded = false;
+    // 好友列表与私聊线程是两条独立轮询，分别记录在线状态再取交集，避免旧响应把刚收到的离线覆盖掉。
+    private static boolean privateListOnline = false, privateThreadOnline = false;
+    public static String privateError = "", privateFriendsError = "";
+    public static String privateFriend = "", privateDraft = "";
+    public static int privateSince = 0;
+    public static boolean privateSending = false;
+    private static volatile boolean privateBusy = false, privateFriendsBusy = false;
+    private static volatile int privateEpoch = 0, privateFriendsEpoch = 0;
 
     // 头衔
     public static List<JSONObject> titles = new ArrayList<>();
@@ -233,6 +246,7 @@ public final class Store {
         prefs.edit().putString("server", s).apply();
         Api.base = s;
         Api.resetSession();
+        resetPrivateState();
     }
 
     public static void setServer(int index) {
@@ -307,6 +321,7 @@ public final class Store {
         loggedIn = false; name = ""; caps = new HashMap<>(); updateCaps(); secure = false;
         errorText = ""; upgradeNotice = ""; busy = false; loginName = ""; loginPass = ""; loginAgreed = false; loginDiag = "";
         messages = new ArrayList<>(); chatSince = 0; online = new ArrayList<>(); marketAlert = "";
+        resetPrivateState();
         shopCats = new ArrayList<>(); shopItems = new ArrayList<>(); shopCat = ""; shopBalance = new JSONObject();
         shopLoaded = false; shopError = "";
         changed();
@@ -380,7 +395,7 @@ public final class Store {
          .append('|').append(titleUnlocked).append('|').append(titleTotal).append('|').append(teamId).append('|').append(teamAvailable)
          .append('|').append(shopCat).append('|').append(afterSaleSig()).append('|').append(reportsAvailable).append('|').append(transferAvailable)
          .append('|').append(marketAlert).append('|').append(marketAlertNew)
-         .append('|').append(chatSig()).append('|').append(online).append('|').append(titles).append('|').append(myTeams).append('|').append(serverTeams)
+         .append('|').append(chatSig()).append('|').append(privateSig()).append('|').append(online).append('|').append(titles).append('|').append(myTeams).append('|').append(serverTeams)
          .append('|').append(shopLoaded).append('|').append(shopError)
          .append('|').append(shopCats).append('|').append(shopItems).append('|').append(shopBalance).append('|').append(myReports).append('|').append(rankList);
         return b.toString();
@@ -407,7 +422,8 @@ public final class Store {
              .append('|').append(serverName).append('|').append(serverVersion).append('|').append(serverText).append('|').append(servers)
              .append('|').append(accentIndex).append('|').append(dark).append('|').append(notifyInApp).append('|').append(notifyOut).append('|').append(caps);
         } else if (tab == 1) {
-            b.append(teamAvailable).append('|').append(myTeams).append('|').append(serverTeams).append('|').append(teamId).append('|').append(name);
+            b.append(teamAvailable).append('|').append(myTeams).append('|').append(serverTeams).append('|').append(teamId).append('|').append(name)
+             .append('|').append(privateSig());
         } else {
             return liveSig();
         }
@@ -417,6 +433,16 @@ public final class Store {
         StringBuilder b = new StringBuilder(256);
         b.append(channel).append(':').append(chatSince);
         for (JSONObject m : messages) b.append(J.i(m, "id")).append(',').append(J.s(m, "name")).append(',').append(J.s(m, "text")).append(',').append(J.s(m, "channel")).append(';');
+        return b.toString();
+    }
+    private static String privateSig() {
+        StringBuilder b = new StringBuilder(256);
+        b.append(privateLoaded).append(':').append(privateAvailable).append(':').append(privateFriendsError)
+         .append(':').append(privateFriend).append(':').append(privateFriendOnline).append(':').append(privateThreadLoaded)
+         .append(':').append(privateError).append(':').append(privateSince).append(':').append(privateSending);
+        for (JSONObject f : privateFriends) b.append(J.s(f, "name")).append(',').append(J.b(f, "online")).append(',').append(J.s(f, "lastText")).append(',').append(J.s(f, "lastTime")).append(',');
+        b.append('|');
+        for (JSONObject m : privateMessages) b.append(J.i(m, "id")).append(',').append(J.s(m, "name")).append(',').append(J.s(m, "to")).append(',').append(J.s(m, "text")).append(',').append(J.s(m, "source")).append(',').append((long) J.d(m, "time")).append(';');
         return b.toString();
     }
 
@@ -517,15 +543,43 @@ public final class Store {
     }
 
     // ---------- 聊天 ----------
+    private static void resetPrivateState() {
+        privateFriends = new ArrayList<>();
+        privateMessages = new ArrayList<>();
+        privateLoaded = false; privateAvailable = true;
+        privateFriendOnline = false; privateThreadLoaded = false;
+        privateListOnline = false; privateThreadOnline = false;
+        privateError = ""; privateFriendsError = "";
+        privateFriend = ""; privateDraft = "";
+        privateSince = 0; privateSending = false;
+        privateBusy = false; privateFriendsBusy = false;
+        privateEpoch++; privateFriendsEpoch++;
+    }
+
     public static void setChannel(String ch) {
         channel = ch; messages = new ArrayList<>(); chatSince = 0; chatDraft = "";
         chatEpoch++;
         chatBusy = false;
+        // 进入/离开私聊都作废旧请求。好友列表与当前会话保留到私聊重新进入时再刷新。
+        privateEpoch++; privateFriendsEpoch++;
+        privateBusy = false; privateFriendsBusy = false; privateSending = false;
+        if ("private".equals(ch)) {
+            privateMessages = new ArrayList<>();
+            privateSince = 0; privateError = "";
+            privateListOnline = false; privateThreadOnline = true;
+            privateFriendOnline = false; privateThreadLoaded = false;
+        }
         changed();
     }
 
     public static void loadChat() {
-        if (!loggedIn || chatBusy) return;
+        if (!loggedIn) return;
+        if ("private".equals(channel)) {
+            loadPrivateFriends();
+            loadPrivateChat();
+            return;
+        }
+        if (chatBusy) return;
         chatBusy = true;
         final int epoch = chatEpoch;
         final String ch = channel;
@@ -680,6 +734,232 @@ public final class Store {
                 return;
             }
             loadChat();
+        });
+    }
+
+    // ---------- 私聊 ----------
+    public static boolean canSendPrivate() {
+        return loggedIn && !muted && !privateSending && privateAvailable
+                && "private".equals(channel) && privateFriend != null && !privateFriend.isEmpty()
+                && privateFriendOnline;
+    }
+
+    private static void refreshPrivateOnline() {
+        privateFriendOnline = loggedIn && privateFriend != null && !privateFriend.isEmpty()
+                && privateListOnline && privateThreadOnline;
+    }
+
+    /** 轮询好友列表（好友上下线、最近消息摘要实时更新）。失败只展示错误，不清掉上一次的列表。 */
+    public static void loadPrivateFriends() {
+        if (!loggedIn || privateFriendsBusy) return;
+        privateFriendsBusy = true;
+        final int epoch = privateFriendsEpoch;
+        exec.execute(() -> {
+            JSONObject r = null;
+            String err = null;
+            try {
+                r = Api.get("/api/friends");
+                if (!J.b(r, "ok")) err = J.s(r, "message", "读取好友失败");
+            } catch (Exception e) {
+                err = Api.zh(e);
+            }
+            final JSONObject rr = r;
+            final String ee = err;
+            main.post(() -> {
+                if (epoch != privateFriendsEpoch) return;
+                privateFriendsBusy = false;
+                if (!loggedIn) return;
+                privateLoaded = true;
+                if (ee != null) {
+                    privateFriendsError = ee;
+                    privateListOnline = false;
+                    refreshPrivateOnline();
+                    silent();
+                    return;
+                }
+                privateFriendsError = "";
+                privateAvailable = J.b(rr, "available");
+                if (!privateAvailable) {
+                    privateFriends = new ArrayList<>();
+                    clearPrivateSelection();
+                    silent();
+                    return;
+                }
+                privateFriends = J.a(rr, "friends");
+                boolean found = privateFriend.isEmpty();
+                for (JSONObject f : privateFriends) {
+                    if (J.s(f, "name").equals(privateFriend)) {
+                        found = true;
+                        privateListOnline = J.b(f, "online");
+                        break;
+                    }
+                }
+                if (!found) clearPrivateSelection();
+                else refreshPrivateOnline();
+                silent();
+            });
+        });
+    }
+
+    private static void clearPrivateSelection() {
+        privateFriend = ""; privateDraft = "";
+        privateMessages = new ArrayList<>();
+        privateSince = 0; privateError = "";
+        privateListOnline = false; privateThreadOnline = false;
+        privateFriendOnline = false; privateThreadLoaded = false; privateSending = false;
+        privateEpoch++; privateBusy = false;
+    }
+
+    /** 选择好友：清空上一位好友的气泡与草稿并作废旧响应，然后读取历史（离线也能看）。 */
+    public static void selectPrivateFriend(String who) {
+        if (who == null || who.isEmpty() || !"private".equals(channel)) return;
+        if (who.equals(privateFriend)) { loadPrivateChat(); return; }
+        privateFriend = who; privateDraft = "";
+        privateMessages = new ArrayList<>();
+        privateSince = 0; privateError = "";
+        privateThreadLoaded = false; privateSending = false;
+        privateListOnline = false; privateThreadOnline = true;
+        privateFriendOnline = false;
+        for (JSONObject f : privateFriends) {
+            if (J.s(f, "name").equals(who)) { privateListOnline = J.b(f, "online"); break; }
+        }
+        refreshPrivateOnline();
+        privateEpoch++; privateBusy = false;
+        silent();
+        loadPrivateChat();
+    }
+
+    public static void loadPrivateChat() {
+        if (!loggedIn || privateBusy || !"private".equals(channel)) return;
+        final String who = privateFriend;
+        if (who == null || who.isEmpty()) return;
+        privateBusy = true;
+        final int epoch = privateEpoch;
+        final int since = privateSince;
+        exec.execute(() -> {
+            JSONObject r = null;
+            String err = null;
+            try {
+                r = Api.get("/api/chat?channel=private&friend=" + Ui.web(who) + "&since=" + since + "&limit=80");
+                if (!J.b(r, "ok")) err = J.s(r, "message", "读取私聊失败");
+            } catch (Exception e) {
+                err = Api.zh(e);
+            }
+            final JSONObject rr = r;
+            final String ee = err;
+            main.post(() -> {
+                if (epoch != privateEpoch || !"private".equals(channel) || !who.equals(privateFriend)) return;
+                privateBusy = false;
+                if (!loggedIn) return;
+                privateThreadLoaded = true;
+                if (ee != null) {
+                    privateThreadOnline = false;
+                    refreshPrivateOnline();
+                    privateError = ee;
+                    silent();
+                    return;
+                }
+                privateError = "";
+                privateThreadOnline = J.b(rr, "friendOnline", J.b(rr, "online"));
+                refreshPrivateOnline();
+                boolean reset = J.b(rr, "reset");
+                List<JSONObject> fresh = filterPrivateMessages(J.a(rr, "messages"), who);
+                applyPrivateChat(fresh, reset, J.i(rr, "last"));
+            });
+        });
+    }
+
+    private static List<JSONObject> filterPrivateMessages(List<JSONObject> fresh, String who) {
+        List<JSONObject> out = new ArrayList<>();
+        for (JSONObject m : fresh) {
+            if (!"private".equals(J.s(m, "channel"))) continue;
+            String nm = J.s(m, "name"), to = J.s(m, "to");
+            boolean fromFriend = nm.equalsIgnoreCase(who);
+            boolean fromSelf = nm.equalsIgnoreCase(name);
+            if (!fromFriend && !fromSelf) continue;
+            if (fromSelf && !to.isEmpty() && !to.equalsIgnoreCase(who)) continue;
+            if (fromFriend && !to.isEmpty() && !to.equalsIgnoreCase(name)) continue;
+            out.add(m);
+        }
+        return out;
+    }
+
+    /** 只更新当前选中好友的会话。晚到的其他好友/旧频道响应已在上游按 epoch 丢弃。 */
+    private static void applyPrivateChat(List<JSONObject> fresh, boolean reset, int last) {
+        List<JSONObject> pending = new ArrayList<>();
+        List<JSONObject> base = new ArrayList<>();
+        if (!reset) {
+            for (JSONObject m : privateMessages) {
+                if (J.i(m, "id") == -1) pending.add(m);
+                else base.add(m);
+            }
+        } else {
+            for (JSONObject m : privateMessages) if (J.i(m, "id") == -1) pending.add(m);
+        }
+        for (JSONObject f : fresh) {
+            int id = J.i(f, "id");
+            if (id == -1) continue;
+            for (int i = pending.size() - 1; i >= 0; i--) {
+                JSONObject p = pending.get(i);
+                if (J.s(p, "name").equalsIgnoreCase(J.s(f, "name")) && J.s(p, "text").equals(J.s(f, "text"))
+                        && J.s(p, "channel").equals(J.s(f, "channel"))) pending.remove(i);
+            }
+            boolean known = false;
+            for (JSONObject b : base) {
+                if (J.i(b, "id") == id) { known = true; break; }
+            }
+            if (!known) base.add(f);
+        }
+        base.addAll(pending);
+        if (base.size() > 200) base = new ArrayList<>(base.subList(base.size() - 200, base.size()));
+        privateMessages = base;
+        if (last > 0) privateSince = last;
+        else {
+            int max = 0;
+            for (JSONObject m : privateMessages) max = Math.max(max, J.i(m, "id"));
+            privateSince = Math.max(0, max);
+        }
+        silent();
+    }
+
+    public static void sendPrivate(final String text) {
+        if (!canSendPrivate()) return;
+        String t = text == null ? "" : text.trim();
+        if (t.isEmpty()) return;
+        if (t.length() > 300) t = t.substring(0, 300);
+        final String who = privateFriend;
+        final int epoch = privateEpoch;
+        final String content = t;
+        final JSONObject temp = J.obj("id", -1, "name", name, "to", who, "text", content, "source", "app", "channel", "private", "time", System.currentTimeMillis());
+        privateMessages.add(temp);
+        privateDraft = "";
+        privateSending = true;
+        silent();
+        post("/api/chat", J.obj("text", content, "channel", "private", "friend", who), (r, err) -> {
+            if (epoch != privateEpoch || !who.equals(privateFriend)) return;
+            if (err != null || r == null || !J.b(r, "ok")) {
+                privateMessages.remove(temp);
+                privateSending = false;
+                // 发送失败立即锁住输入，并丢弃可能早于失败就已发出的在线轮询；随后重读真实状态。
+                if (privateDraft == null || privateDraft.isEmpty()) privateDraft = content;
+                privateThreadOnline = false;
+                refreshPrivateOnline();
+                privateEpoch++; privateBusy = false;
+                toast(err != null ? err : J.s(r, "message", "发送失败"));
+                silent();
+                loadPrivateChat();
+                return;
+            }
+            int id = J.i(r, "id");
+            double tm = J.d(r, "time");
+            try {
+                if (id != -1) temp.put("id", id);
+                if (tm > 0) temp.put("time", (long) tm);
+            } catch (Exception ignore) {}
+            if (id > privateSince) privateSince = id;
+            privateSending = false;
+            loadPrivateChat();
+            silent();
         });
     }
 

@@ -38,10 +38,10 @@ import java.util.Calendar;
 import java.util.List;
 import java.util.Locale;
 
-/** 原生界面：登录、我的、社交（公屏/队伍聊天/队伍）、商店、头衔、更多。 */
+/** 原生界面：登录、我的、社交（公屏/私聊/队伍聊天/队伍）、商店、头衔、更多。 */
 public final class Screens {
     private Screens() {}
-    public static int chatSub = 0;     // 0 公屏 1 队伍频道 2 队伍
+    public static int chatSub = 0;     // 0 公屏 1 私聊 2 队伍频道 3 队伍
     public static int reportKind = 0;  // 0 bug 1 feedback 2 report
     // 聊天页的视图引用：轮询只做原地局部刷新，绝不整页重建（否则会丢焦点、收键盘、跳回顶部）
     private static LinearLayout chatMsgs, chatChips;
@@ -50,6 +50,17 @@ public final class Screens {
     private static EditText chatInput;
     private static boolean chatStickBottom = true, chatTouching = false;
     private static String chatLastShown = "", chatLastSig = "", chatOnlineSig = "";
+    // 私聊页自己的视图引用：好友条、气泡、输入条都原地刷新，不随轮询重建
+    private static LinearLayout privateChatMsgs, privateChatChips;
+    private static ScrollView privateMsgScroll;
+    private static EditText privateInput;
+    private static Button privateSend;
+    private static TextView privateNotice, privateCounter, privatePeerName, privatePeerState, privateFriendSummary;
+    private static boolean privateStickBottom = true, privateTouching = false;
+    private static String privateFriendsSig = "", privateThreadSig = "", privateInputFriend = "", privateLastShown = "", privateShownFriend = "";
+
+    public static boolean isChatFeed() { return chatSub == 0 || chatSub == 2; }
+    public static boolean isLiveChat() { return chatSub >= 0 && chatSub <= 2; }
 
     private static LinearLayout page() {
         LinearLayout l = Ui.col();
@@ -490,27 +501,36 @@ public final class Screens {
     }
 
     // =====================================================================
-    // 社交：公屏 / 队伍频道 / 队伍
+    // 社交：公屏 / 私聊 / 队伍频道 / 队伍
     // =====================================================================
     public static View chat(Activity a) {
         chatMsgs = null; chatChips = null; chatMsgScroll = null; chatOnlineCount = null; chatInput = null;
         chatStickBottom = true; chatTouching = false; chatLastShown = ""; chatLastSig = ""; chatOnlineSig = "";
+        privateChatMsgs = null; privateChatChips = null; privateMsgScroll = null; privateInput = null; privateSend = null;
+        privateNotice = null; privateCounter = null; privatePeerName = null; privatePeerState = null; privateFriendSummary = null;
+        privateStickBottom = true; privateTouching = false; privateFriendsSig = ""; privateThreadSig = ""; privateInputFriend = ""; privateLastShown = ""; privateShownFriend = "";
         LinearLayout root = Ui.col();
         root.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         root.setPadding(Ui.dp(12), Ui.dp(4), Ui.dp(12), Ui.dp(6));
-        String[] tabs = {"公屏", "队伍频道", "队伍"};
+        String[] tabs = {"公屏", "私聊", "队伍频道", "队伍"};
         gap(root, Ui.seg(tabs, chatSub, i -> {
             chatSub = i;
-            if (i == 0 || i == 1) {
+            if (i == 0 || i == 2) {
                 // setChannel 已经清空旧频道消息并触发重建；紧接着只为新频道发起请求
                 Store.setChannel(i == 0 ? "world" : "team");
+                Store.loadChat();
+            } else if (i == 1) {
+                Store.setChannel("private");
                 Store.loadChat();
             } else {
                 Store.loadTeam();
                 Store.changed();
             }
         }), 4);
-        if (chatSub == 2) {
+        if (chatSub == 1) {
+            return privateChatBody(a, root);
+        }
+        if (chatSub == 3) {
             // 队伍面板在下方直接渲染（构建界面时绝不能调用 Store.changed()，否则会无限重建）
             gap(root, teamBody(a), 10);
             return scroll(root);
@@ -755,6 +775,371 @@ public final class Screens {
         }
         chatStickBottom = stick;
         if (stick) scrollChatToBottom();
+    }
+
+    // =====================================================================
+    // 私聊：顶部好友选择 + 独立可滚动历史 + 底部固定输入条
+    // =====================================================================
+    private static View privateChatBody(Activity a, LinearLayout root) {
+        LinearLayout friendCard = Ui.card(10);
+        friendCard.setLayoutParams(Ui.match());
+        LinearLayout head = Ui.row();
+        head.addView(Ui.tv("好友私聊", 13, Ui.text2(), true), Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        privateFriendSummary = Ui.small("");
+        head.addView(privateFriendSummary, Ui.wrap());
+        friendCard.addView(head, Ui.match());
+        HorizontalScrollView hs = new HorizontalScrollView(Ui.ctx);
+        hs.setHorizontalScrollBarEnabled(false);
+        LinearLayout chips = Ui.row();
+        privateChatChips = chips;
+        populatePrivateChatChips();
+        hs.addView(chips, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        gap(friendCard, hs, 6);
+        gap(root, friendCard, 6);
+
+        LinearLayout peerRow = Ui.row();
+        privatePeerName = Ui.tv("私聊", 15, Ui.text(), true);
+        privatePeerName.setSingleLine(true);
+        privatePeerName.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        peerRow.addView(privatePeerName, Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        privatePeerState = Ui.small("");
+        peerRow.addView(privatePeerState, Ui.margins(Ui.wrap(), 8, 0, 0, 0));
+        gap(root, peerRow, 8);
+
+        ScrollView msgScroll = new ScrollView(Ui.ctx);
+        msgScroll.setFillViewport(false);
+        msgScroll.setClipToPadding(false);
+        msgScroll.setVerticalScrollBarEnabled(false);
+        LinearLayout msgs = Ui.col();
+        msgs.setPadding(0, Ui.dp(2), 0, Ui.dp(6));
+        privateChatMsgs = msgs;
+        populatePrivateChatMessages();
+        msgScroll.addView(msgs, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        privateMsgScroll = msgScroll;
+        msgScroll.setOnScrollChangeListener((v, sx, sy, osx, osy) -> {
+            View child = ((ViewGroup) v).getChildAt(0);
+            if (child == null) return;
+            int max = Math.max(0, child.getHeight() - v.getHeight());
+            if (max <= 0 || sy >= max - Ui.dp(24)) privateStickBottom = true;
+            else if (privateTouching && sy < max - Ui.dp(48)) privateStickBottom = false;
+        });
+        msgScroll.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            if ((b - t) != (ob - ot) && privateStickBottom) scrollPrivateToBottom();
+        });
+        msgScroll.setOnTouchListener((v, e) -> {
+            int action = e.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN) {
+                privateTouching = true;
+            } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                privateTouching = false;
+                View child = ((ViewGroup) v).getChildAt(0);
+                if (child != null) {
+                    int max = Math.max(0, child.getHeight() - v.getHeight());
+                    privateStickBottom = max <= 0 || v.getScrollY() >= max - Ui.dp(36);
+                }
+            }
+            return false;
+        });
+        LinearLayout.LayoutParams msp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
+        msp.topMargin = Ui.dp(4);
+        root.addView(msgScroll, msp);
+
+        LinearLayout noticeRow = Ui.row();
+        privateNotice = Ui.small("");
+        privateNotice.setMaxLines(2);
+        noticeRow.addView(privateNotice, Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        privateCounter = Ui.small("0/300");
+        noticeRow.addView(privateCounter, Ui.margins(Ui.wrap(), 8, 0, 0, 0));
+        gap(root, noticeRow, 4);
+
+        LinearLayout inputBar = Ui.row();
+        inputBar.setGravity(Gravity.CENTER_VERTICAL);
+        final EditText input = Ui.edit("说点什么…", Store.privateDraft);
+        privateInput = input;
+        privateInputFriend = Store.privateFriend;
+        input.setSingleLine(true);
+        input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(300)});
+        input.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEND);
+        input.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int st, int c, int a) {}
+            public void onTextChanged(CharSequence s, int st, int b, int c) {}
+            public void afterTextChanged(Editable s) {
+                Store.privateDraft = s.toString();
+                updatePrivateCounter(s.length());
+            }
+        });
+        inputBar.addView(input, Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        Button send = Ui.accentBtn("发送");
+        privateSend = send;
+        inputBar.addView(send, Ui.margins(Ui.wrap(), 6, 0, 0, 0));
+        Runnable doSend = () -> {
+            if (!Store.canSendPrivate()) return;
+            String t = input.getText().toString().trim();
+            if (t.isEmpty()) return;
+            Store.privateDraft = "";
+            input.setText("");
+            updatePrivateCounter(0);
+            Store.sendPrivate(t);
+        };
+        send.setOnClickListener(v -> doSend.run());
+        input.setOnEditorActionListener((v, actionId, ev) -> {
+            if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEND) { doSend.run(); return true; }
+            return false;
+        });
+        gap(root, inputBar, 2);
+
+        privateFriendsSig = privateFriendsSignature();
+        privateThreadSig = privateThreadSignature();
+        privateLastShown = privateLastMessageKey();
+        privateShownFriend = Store.privateFriend == null ? "" : Store.privateFriend;
+        syncPrivateControls();
+        updatePrivateCounter(input.length());
+        root.post(() -> { if (privateMsgScroll == msgScroll && privateStickBottom) scrollPrivateToBottom(); });
+        return root;
+    }
+
+    private static void updatePrivateCounter(int len) {
+        if (privateCounter != null) privateCounter.setText(len + "/300");
+    }
+
+    private static String privateFriendsSignature() {
+        StringBuilder b = new StringBuilder(256);
+        b.append(Store.privateLoaded).append('\u0001').append(Store.privateAvailable).append('\u0001').append(Store.privateFriendsError).append('\u0001')
+         .append(Store.privateFriend).append('\u0001');
+        for (JSONObject f : Store.privateFriends) {
+            b.append(J.s(f, "name")).append('\u0002').append(J.b(f, "online")).append('\u0002')
+             .append(J.s(f, "lastText")).append('\u0002').append(J.s(f, "lastTime")).append('\u0002').append(J.s(f, "lastFrom")).append('\u0003');
+        }
+        return b.toString();
+    }
+
+    private static String privateThreadSignature() {
+        StringBuilder b = new StringBuilder(256);
+        b.append(Store.privateFriend).append('\u0001').append(Store.privateThreadLoaded).append('\u0001').append(Store.privateError).append('\u0001')
+         .append(Store.privateLoaded).append('\u0001').append(Store.privateAvailable).append('\u0001').append(Store.privateFriendsError).append('\u0001')
+         .append(Store.muted).append('\u0001');
+        for (JSONObject m : Store.privateMessages) {
+            b.append(J.i(m, "id")).append('\u0002').append(J.s(m, "name")).append('\u0002').append(J.s(m, "to")).append('\u0002')
+             .append(J.s(m, "text")).append('\u0002').append(J.s(m, "source")).append('\u0002').append(J.s(m, "channel")).append('\u0002')
+             .append((long) J.d(m, "time")).append('\u0003');
+        }
+        return b.toString();
+    }
+
+    private static String privateLastMessageKey() {
+        if (Store.privateMessages.isEmpty()) return "empty";
+        JSONObject m = Store.privateMessages.get(Store.privateMessages.size() - 1);
+        return J.i(m, "id") + "|" + J.s(m, "name") + "|" + J.s(m, "text") + "|" + (long) J.d(m, "time");
+    }
+
+    private static void populatePrivateChatChips() {
+        if (privateChatChips == null) return;
+        privateChatChips.removeAllViews();
+        int online = 0;
+        for (JSONObject f : Store.privateFriends) if (J.b(f, "online")) online++;
+        if (privateFriendSummary != null) {
+            if (!Store.privateLoaded) privateFriendSummary.setText("读取中…");
+            else if (!Store.privateAvailable) privateFriendSummary.setText("不可用");
+            else privateFriendSummary.setText(online + " 在线 / " + Store.privateFriends.size() + " 位");
+        }
+        if (!Store.privateLoaded) {
+            privateChatChips.addView(Ui.small("正在读取好友…"), Ui.margins(Ui.wrap(), 0, 2, 0, 0));
+            return;
+        }
+        if (!Store.privateAvailable) {
+            privateChatChips.addView(Ui.small("服务器暂未启用好友功能"), Ui.margins(Ui.wrap(), 0, 2, 0, 0));
+            return;
+        }
+        if (!Store.privateFriendsError.isEmpty() && Store.privateFriends.isEmpty()) {
+            TextView err = Ui.small("好友加载失败：" + Store.privateFriendsError);
+            err.setTextColor(Ui.red());
+            privateChatChips.addView(err, Ui.margins(Ui.wrap(), 0, 2, 0, 0));
+            TextView retry = Ui.action("重试", Ui.accent());
+            retry.setOnClickListener(v -> Store.loadPrivateFriends());
+            privateChatChips.addView(retry, Ui.margins(Ui.wrap(), 4, 0, 0, 0));
+            return;
+        }
+        if (Store.privateFriends.isEmpty()) {
+            privateChatChips.addView(Ui.small("还没有好友，在游戏里添加好友后会显示在这里"), Ui.margins(Ui.wrap(), 0, 2, 0, 0));
+        } else {
+            for (JSONObject f : Store.privateFriends) {
+                final String fn = J.s(f, "name");
+                if (fn.isEmpty()) continue;
+                boolean isOnline = J.b(f, "online");
+                boolean selected = fn.equals(Store.privateFriend);
+                LinearLayout chip = Ui.row();
+                chip.setGravity(Gravity.CENTER_VERTICAL);
+                chip.setPadding(Ui.dp(10), Ui.dp(6), Ui.dp(10), Ui.dp(6));
+                chip.setBackground(selected ? Ui.roundStroke(Ui.accentSoft(), 99, Ui.accent(), 1) : Ui.round(Ui.chip(), 99));
+                View dot = new View(Ui.ctx);
+                dot.setBackground(Ui.round(isOnline ? Ui.green() : Ui.muted(), 99));
+                chip.addView(dot, new LinearLayout.LayoutParams(Ui.dp(8), Ui.dp(8)));
+                chip.addView(Ui.tv(fn, 13, selected ? Ui.accent() : Ui.text(), true), Ui.margins(Ui.wrap(), 6, 0, 0, 0));
+                chip.setOnClickListener(v -> Store.selectPrivateFriend(fn));
+                privateChatChips.addView(chip, Ui.margins(Ui.wrap(), 0, 0, 6, 0));
+            }
+        }
+        if (!Store.privateFriendsError.isEmpty() && !Store.privateFriends.isEmpty()) {
+            TextView retry = Ui.action("刷新失败，重试", Ui.red());
+            retry.setOnClickListener(v -> Store.loadPrivateFriends());
+            privateChatChips.addView(retry, Ui.wrap());
+        }
+    }
+
+    private static void addPrivateEmptyTip(LinearLayout msgs, String text, int color) {
+        TextView tip = Ui.tv(text, 12.5f, color, false, Gravity.CENTER);
+        tip.setPadding(Ui.dp(12), Ui.dp(28), Ui.dp(12), Ui.dp(28));
+        msgs.addView(tip, Ui.match());
+    }
+
+    private static void populatePrivateChatMessages() {
+        if (privateChatMsgs == null) return;
+        LinearLayout msgs = privateChatMsgs;
+        msgs.removeAllViews();
+        if (Store.privateFriend == null || Store.privateFriend.isEmpty()) {
+            String tip = !Store.privateLoaded ? "正在读取好友…"
+                    : !Store.privateAvailable ? "服务器暂未启用好友功能"
+                    : (!Store.privateFriendsError.isEmpty() && Store.privateFriends.isEmpty()) ? "好友列表读取失败，请点击上方重试"
+                    : Store.privateFriends.isEmpty() ? "还没有好友，可在游戏内添加好友后再来私聊"
+                    : "选择上方好友，查看历史消息或开始私聊";
+            addPrivateEmptyTip(msgs, tip, Ui.muted());
+            return;
+        }
+        if (Store.privateMessages.isEmpty()) {
+            if (!Store.privateThreadLoaded) addPrivateEmptyTip(msgs, "正在读取聊天记录…", Ui.muted());
+            else if (!Store.privateError.isEmpty()) addPrivateEmptyTip(msgs, "读取失败：" + Store.privateError, Ui.red());
+            else addPrivateEmptyTip(msgs, "还没有聊天记录，发条消息打个招呼吧", Ui.muted());
+            return;
+        }
+        String self = Store.name;
+        for (JSONObject m : Store.privateMessages) {
+            String nm = J.s(m, "name");
+            String txt = J.s(m, "text");
+            String src = J.s(m, "source");
+            double tm = J.d(m, "time");
+            String time = tm > 0 ? new SimpleDateFormat("HH:mm", Locale.getDefault()).format(new java.util.Date((long) tm)) : "";
+            String tag = src.equals("app") ? " · App" : src.equals("game") ? " · 游戏" : src.equals("link") ? " · FS1安卓端" : src.equals("console") ? " · 控制台" : src.isEmpty() ? "" : " · " + src;
+            boolean mine = nm.equalsIgnoreCase(self);
+            LinearLayout outer = Ui.col();
+            outer.setGravity(mine ? Gravity.RIGHT : Gravity.LEFT);
+            TextView meta = Ui.small((mine ? "我" : nm) + (time.isEmpty() ? "" : " · " + time) + tag);
+            meta.setGravity(mine ? Gravity.RIGHT : Gravity.LEFT);
+            meta.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+            outer.addView(meta);
+            TextView bubble = Ui.tv(txt, 14, mine ? Color.WHITE : Ui.text());
+            bubble.setPadding(Ui.dp(12), Ui.dp(8), Ui.dp(12), Ui.dp(8));
+            bubble.setBackground(Ui.round(mine ? Ui.accent() : Ui.card(), 16));
+            bubble.setTextIsSelectable(true);
+            outer.addView(bubble, Ui.margins(Ui.wrap(), 0, 3, 0, 0));
+            gap(msgs, outer, 6);
+        }
+    }
+
+    private static void syncPrivateControls() {
+        if (privateInput == null || privateSend == null) return;
+        String who = Store.privateFriend == null ? "" : Store.privateFriend;
+        boolean has = !who.isEmpty();
+        boolean canType = has && Store.privateAvailable && Store.privateFriendOnline && !Store.muted;
+        boolean canSend = canType && !Store.privateSending;
+        if (privateInput.isEnabled() != canType) privateInput.setEnabled(canType);
+        privateInput.setAlpha(canType ? 1f : 0.58f);
+        privateInput.setHint(canType ? "说点什么…"
+                : !has ? "请先选择好友"
+                : !Store.privateAvailable ? "好友功能暂不可用"
+                : Store.muted ? "你已被禁言"
+                : "对方已离线，仅可查看历史消息");
+        if (privateSend.isEnabled() != canSend) privateSend.setEnabled(canSend);
+        privateSend.setAlpha(canSend ? 1f : 0.45f);
+
+        if (privatePeerName != null) privatePeerName.setText(has ? who : "私聊");
+        if (privatePeerState != null) {
+            if (!has) {
+                privatePeerState.setText("");
+            } else if (!Store.privateThreadLoaded) {
+                privatePeerState.setText(Store.privateFriendOnline ? "● 在线" : "读取中…");
+                privatePeerState.setTextColor(Store.privateFriendOnline ? Ui.green() : Ui.muted());
+            } else if (Store.privateFriendOnline) {
+                privatePeerState.setText("● 在线");
+                privatePeerState.setTextColor(Ui.green());
+            } else {
+                privatePeerState.setText("离线");
+                privatePeerState.setTextColor(Ui.muted());
+            }
+        }
+        if (privateNotice != null) {
+            String notice;
+            int color = Ui.muted();
+            if (!has) {
+                notice = Store.privateAvailable ? "选择好友后即可查看历史记录并发送私聊" : "服务器暂未启用好友功能";
+            } else if (!Store.privateError.isEmpty()) {
+                notice = "读取失败：" + Store.privateError;
+                color = Ui.red();
+            } else if (!Store.privateAvailable) {
+                notice = "服务器暂未启用好友功能";
+            } else if (Store.muted) {
+                notice = "你已被禁言，暂时不能发送私聊消息";
+                color = Ui.orange();
+            } else if (!Store.privateFriendOnline) {
+                notice = Store.privateThreadLoaded ? "对方已离线，仅可查看历史消息" : "正在确认好友在线状态…";
+                if (Store.privateThreadLoaded) color = Ui.orange();
+            } else {
+                notice = "仅对方可见 · 最多 300 字";
+            }
+            privateNotice.setText(notice);
+            privateNotice.setTextColor(color);
+        }
+    }
+
+    private static void scrollPrivateToBottom() {
+        final ScrollView sc = privateMsgScroll;
+        if (sc == null) return;
+        privateStickBottom = true;
+        sc.post(() -> {
+            if (sc != privateMsgScroll) return;
+            View child = sc.getChildAt(0);
+            if (child != null) sc.scrollTo(0, Math.max(0, child.getHeight() - sc.getHeight()));
+        });
+    }
+
+    /** 私聊页轮询原地刷新：好友条、气泡、在线状态和输入可用性分别更新，输入框与键盘始终保留。 */
+    public static void refreshPrivateLive() {
+        if (privateChatMsgs == null || privateMsgScroll == null || !"private".equals(Store.channel)) return;
+        boolean wasSticky = privateStickBottom;
+        String before = privateLastShown;
+        String selected = Store.privateFriend == null ? "" : Store.privateFriend;
+        boolean selChanged = !selected.equals(privateShownFriend);
+
+        String fsig = privateFriendsSignature();
+        if (!fsig.equals(privateFriendsSig)) {
+            populatePrivateChatChips();
+            privateFriendsSig = fsig;
+        }
+        if (privateInput != null) {
+            privateInputFriend = selected;
+            String draft = Store.privateDraft == null ? "" : Store.privateDraft;
+            // 正常输入时后两处同步更新、内容相同不会打断输入法；只有切换好友或发送失败恢复草稿才会回写。
+            if (!draft.equals(privateInput.getText().toString())) {
+                privateInput.setText(draft);
+                privateInput.setSelection(draft.length());
+            }
+            updatePrivateCounter(privateInput.length());
+        }
+        String tsig = privateThreadSignature();
+        if (!tsig.equals(privateThreadSig)) {
+            boolean stick = wasSticky || selChanged;
+            String after = privateLastMessageKey();
+            if (!selChanged && !before.equals(after) && !Store.privateMessages.isEmpty()) {
+                JSONObject last = Store.privateMessages.get(Store.privateMessages.size() - 1);
+                if (J.s(last, "name").equalsIgnoreCase(Store.name)) stick = true;
+            }
+            populatePrivateChatMessages();
+            privateThreadSig = tsig;
+            privateLastShown = after;
+            privateStickBottom = stick;
+        }
+        privateShownFriend = selected;
+        syncPrivateControls();
+        if (privateStickBottom) scrollPrivateToBottom();
     }
 
     // =====================================================================

@@ -10,6 +10,16 @@ struct ChatMessage: Identifiable {
     let time: Date
 }
 
+/// LinuxFriend 好友（仅服务端已接受的好友）。
+struct PrivateFriend: Identifiable, Equatable {
+    let id: String
+    let name: String
+    let online: Bool
+    let lastText: String
+    let lastTime: Double
+    let lastFrom: String
+}
+
 struct OnlinePlayer: Identifiable {
     let id: String
     let role: String
@@ -66,6 +76,28 @@ final class AppState: ObservableObject {
     }
     @Published var messages: [ChatMessage] = []
     @Published var online: [OnlinePlayer] = []
+
+    // 私聊（与公屏/队伍消息完全分开；切换好友时用 epoch 丢弃旧请求）
+    @Published var privateFriends: [PrivateFriend] = []
+    @Published var privateLoaded = false
+    @Published var privateAvailable = false
+    @Published var privateFriendsError = ""
+    @Published var privateFriend = ""
+    @Published var privateMessages: [ChatMessage] = []
+    @Published var privateFriendOnline = false
+    @Published var privateSince = 0
+    @Published var privateThreadLoaded = false
+    @Published var privateError = ""
+    @Published var privateSendError = ""
+    @Published var privateSending = false
+    @Published var privateDraft = ""
+    private var privateEpoch = 0
+    private var privateThreadBusyEpoch = -1
+    private var privateFriendsBusy = false
+    private var privateFriendsGeneration = 0
+    // 好友列表和私聊线程各自轮询，在线状态分别记录后取交集，避免较旧的响应重新放开已离线的输入框。
+    private var privateListOnline = false
+    private var privateThreadOnline = false
 
     // 主题（选过的颜色存本地，冷启动要还原）
     @Published var accent: DS.Accent = .sky {
@@ -296,6 +328,7 @@ final class AppState: ObservableObject {
                     self.name = (r["name"] as? String) ?? name
                     self.role = (r["role"] as? String) ?? "player"
                     if let c = r["caps"] as? [String: Bool] { self.caps = c }
+                    self.resetPrivateState()
                     self.loggedIn = true
                     self.busy = false
                     done(nil)
@@ -326,6 +359,7 @@ final class AppState: ObservableObject {
         onMain {
             self.loggedIn = false
             self.messages = []
+            self.resetPrivateState()
             self.name = ""
             self.caps = [:]
             self.secure = false
@@ -503,6 +537,12 @@ final class AppState: ObservableObject {
     private var chatBusy = false
 
     func loadChat() async {
+        // 私聊走独立的状态和接口；公屏 / 队伍频道保持原有逻辑
+        if channel == "private" {
+            await loadPrivateFriends()
+            await loadPrivateChat()
+            return
+        }
         guard loggedIn, !chatBusy else { return }
         chatBusy = true
         defer { chatBusy = false }
@@ -601,6 +641,10 @@ final class AppState: ObservableObject {
     }
 
     func send(_ text: String) {
+        if channel == "private" {
+            sendPrivate(text)
+            return
+        }
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return }
         // 先把自己刚发的挂上去，等服务端回了再换成真的（不然要等下一轮轮询才看得见）
@@ -617,6 +661,223 @@ final class AppState: ObservableObject {
                 self.onMain {
                     self.messages.removeAll { $0.id == -1 }
                     self.errorText = msg
+                    self.toast(msg)
+                }
+            }
+        }
+    }
+
+    // MARK: 私聊
+
+    /// 在好友条中切换会话。旧请求返回时 epoch / friend 已变化，会被丢弃。
+    func selectPrivateFriend(_ name: String) {
+        if !Thread.isMainThread {
+            onMain { self.selectPrivateFriend(name) }
+            return
+        }
+        guard name != privateFriend else { return }
+        privateEpoch += 1
+        privateThreadBusyEpoch = -1
+        privateFriend = name
+        privateMessages = []
+        privateSince = 0
+        privateThreadLoaded = false
+        privateError = ""
+        privateSendError = ""
+        privateSending = false
+        privateDraft = ""
+        privateListOnline = privateFriends.first(where: { $0.name == name })?.online ?? false
+        privateThreadOnline = true
+        refreshPrivateOnline()
+    }
+
+    private func refreshPrivateOnline() {
+        let online = loggedIn && !privateFriend.isEmpty && privateListOnline && privateThreadOnline
+        if privateFriendOnline != online { privateFriendOnline = online }
+    }
+
+    private func clearPrivateSelection() {
+        privateEpoch += 1
+        privateThreadBusyEpoch = -1
+        privateFriend = ""
+        privateMessages = []
+        privateSince = 0
+        privateThreadLoaded = false
+        privateError = ""
+        privateSendError = ""
+        privateSending = false
+        privateDraft = ""
+        privateListOnline = false
+        privateThreadOnline = false
+        privateFriendOnline = false
+    }
+
+    /// 退出登录 / 切换账号时清空，避免把上一个账号的私聊缓存带给下一个账号。
+    private func resetPrivateState() {
+        clearPrivateSelection()
+        privateFriendsGeneration += 1
+        privateFriendsBusy = false
+        privateFriends = []
+        privateLoaded = false
+        privateAvailable = false
+        privateFriendsError = ""
+    }
+
+    func loadPrivateFriends() async {
+        guard loggedIn, !privateFriendsBusy else { return }
+        let gen = privateFriendsGeneration
+        privateFriendsBusy = true
+        defer {
+            if privateFriendsGeneration == gen { privateFriendsBusy = false }
+        }
+        do {
+            let r = try await APIClient.shared.get("/api/friends")
+            let available = r.b("available")
+            let list: [PrivateFriend] = r.a("friends").compactMap { f in
+                let n = f.s("name")
+                guard !n.isEmpty else { return nil }
+                return PrivateFriend(id: n, name: n, online: f.b("online"),
+                                     lastText: f.s("lastText"), lastTime: f.d("lastTime"),
+                                     lastFrom: f.s("lastFrom"))
+            }
+            self.onMain {
+                guard self.loggedIn, self.privateFriendsGeneration == gen else { return }
+                self.privateLoaded = true
+                self.privateAvailable = available
+                if self.privateFriendsError != "" { self.privateFriendsError = "" }
+                if self.privateFriends != list { self.privateFriends = list }
+                if !self.privateFriend.isEmpty {
+                    if let f = list.first(where: { $0.name == self.privateFriend }) {
+                        self.privateListOnline = f.online
+                        self.refreshPrivateOnline()
+                    } else {
+                        // 好友关系已解除 / 好友功能关闭：立即清空选中会话，禁止继续发送
+                        self.clearPrivateSelection()
+                    }
+                }
+            }
+        } catch {
+            let msg = NetMsg.zh(error)
+            self.onMain {
+                guard self.loggedIn, self.privateFriendsGeneration == gen else { return }
+                self.privateLoaded = true
+                self.privateListOnline = false
+                self.refreshPrivateOnline()
+                if self.privateFriendsError != msg { self.privateFriendsError = msg }
+            }
+        }
+    }
+
+    /// 增量拉取当前选中好友的私聊；接口不可用时仍保留已有历史，只更新错误提示。
+    func loadPrivateChat() async {
+        guard loggedIn else { return }
+        let who = privateFriend
+        guard !who.isEmpty else { return }
+        let epoch = privateEpoch
+        guard privateThreadBusyEpoch != epoch else { return }
+        privateThreadBusyEpoch = epoch
+        defer {
+            if privateThreadBusyEpoch == epoch { privateThreadBusyEpoch = -1 }
+        }
+        let since = privateSince
+        var allowed = CharacterSet()
+        allowed.insert(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
+        let encoded = who.addingPercentEncoding(withAllowedCharacters: allowed) ?? who
+        let q = "/api/chat?channel=private&friend=\(encoded)&since=\(since)&limit=80"
+        do {
+            let r = try await APIClient.shared.get(q)
+            applyMute(r)
+            guard let arr = r["messages"] as? [[String: Any]] else { throw APIError.badJSON }
+            let list: [ChatMessage] = arr.compactMap { m in
+                let id = m.i("id")
+                guard id > 0 else { return nil }
+                let t = m.d("time")
+                return ChatMessage(id: id, name: m.s("name"), text: m.s("text"),
+                                   source: m.s("source", "app"),
+                                   channel: m.s("channel", "private"),
+                                   time: Date(timeIntervalSince1970: t / 1000))
+            }
+            let reset = r.b("reset")
+            let last = r.i("last")
+            let online = r.b("friendOnline")
+            self.onMain {
+                guard self.loggedIn, self.privateEpoch == epoch, self.privateFriend == who else { return }
+                self.privateThreadOnline = online
+                self.refreshPrivateOnline()
+                if !self.privateThreadLoaded { self.privateThreadLoaded = true }
+                if !self.privateError.isEmpty { self.privateError = "" }
+                if !self.privateSendError.isEmpty && online { self.privateSendError = "" }
+                if reset {
+                    self.privateMessages = list
+                    self.privateSince = last
+                } else {
+                    if self.privateMessages.isEmpty {
+                        self.privateMessages = list
+                    } else {
+                        let known = Set(self.privateMessages.map { $0.id })
+                        let add = list.filter { !known.contains($0.id) }
+                        if !add.isEmpty { self.privateMessages.append(contentsOf: add) }
+                    }
+                    if last > self.privateSince { self.privateSince = last }
+                    if self.privateMessages.count > 200 {
+                        self.privateMessages.removeFirst(self.privateMessages.count - 200)
+                    }
+                }
+            }
+        } catch {
+            let msg = NetMsg.zh(error)
+            self.onMain {
+                guard self.loggedIn, self.privateEpoch == epoch, self.privateFriend == who else { return }
+                if !self.privateThreadLoaded { self.privateThreadLoaded = true }
+                self.privateThreadOnline = false
+                self.refreshPrivateOnline()
+                if self.privateError != msg { self.privateError = msg }
+            }
+        }
+    }
+
+    /// 发送私聊（最多 300 字）。仅当已选好友、功能可用、对方在线且自己未被禁言时放行。
+    func sendPrivate(_ text: String) {
+        if !Thread.isMainThread {
+            onMain { self.sendPrivate(text) }
+            return
+        }
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty, t.utf16.count <= 300 else { return }
+        let who = privateFriend
+        guard !who.isEmpty, loggedIn, privateAvailable, privateFriendOnline, !muted, !privateSending else { return }
+        let epoch = privateEpoch
+        privateDraft = ""
+        privateSendError = ""
+        privateSending = true
+        Task {
+            do {
+                let r = try await APIClient.shared.post("/api/chat", ["text": t, "channel": "private", "friend": who])
+                if (r["ok"] as? Bool) == false {
+                    throw APIError.status(400, r.s("message", "发送失败"))
+                }
+                self.onMain {
+                    guard self.privateEpoch == epoch else { return }
+                    self.privateSending = false
+                    self.privateSendError = ""
+                }
+                await self.loadPrivateChat()
+            } catch {
+                let msg = NetMsg.zh(error)
+                self.onMain {
+                    guard self.privateEpoch == epoch else { return }
+                    self.privateSending = false
+                    self.privateSendError = msg
+                    if let api = error as? APIError, case .status(409, _) = api {
+                        // 对方刚离线：立即锁住输入并作废可能早于失败发出的线程轮询，再重读一次真实状态。
+                        self.privateThreadOnline = false
+                        self.refreshPrivateOnline()
+                        self.privateEpoch += 1
+                        self.privateThreadBusyEpoch = -1
+                        Task { await self.loadPrivateChat() }
+                    }
+                    // 发送失败把原文放回输入框，但不要覆盖用户已输入的新草稿
+                    if self.privateDraft.isEmpty { self.privateDraft = t }
                     self.toast(msg)
                 }
             }
