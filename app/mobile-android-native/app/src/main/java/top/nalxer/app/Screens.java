@@ -712,6 +712,9 @@ public final class Screens {
             // 明确用 LEFT/RIGHT，保证自己消息上方的小字元信息也贴右，和气泡对齐
             outer.setGravity(mine ? Gravity.RIGHT : Gravity.LEFT);
             TextView meta = Ui.small((mine ? "我" : nm) + (time.isEmpty() ? "" : " · " + time) + tag);
+            // 元信息文字本身也要贴右：父布局的 gravity 不会改变占满一行的 TextView 的文字对齐。
+            meta.setGravity(mine ? Gravity.RIGHT : Gravity.LEFT);
+            meta.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
             outer.addView(meta);
             TextView bubble = Ui.tv(txt, 14, mine ? Color.WHITE : Ui.text());
             bubble.setPadding(Ui.dp(12), Ui.dp(8), Ui.dp(12), Ui.dp(8));
