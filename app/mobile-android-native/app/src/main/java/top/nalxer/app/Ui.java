@@ -336,7 +336,8 @@ public final class Ui {
     }
     public static String secText(double sec) {
         if (sec <= 0) return "0.1 天";
-        double days = Math.round(sec / 864d) / 10d;
+        // 服务端 auto_left / double_left 的单位是秒：先按 86400 秒/天换算，再保留一位小数
+        double days = Math.round(sec / 8640d) / 10d;
         return ONE.format(Math.max(0.1, days)) + " 天";
     }
     public static String hours(double h) {
