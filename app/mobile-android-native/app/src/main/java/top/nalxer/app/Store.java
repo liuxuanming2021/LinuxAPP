@@ -1067,6 +1067,7 @@ public final class Store {
         loadChat();
         if (ticks % 3 == 0) loadOnline();
         if (MainActivity.get() != null && MainActivity.get().tab == 0 && ticks % 2 == 0) loadMe();
+        if (MainActivity.get() != null && MainActivity.get().tab == 0 && !MainActivity.get().adminOpen && ticks % 4 == 0) loadMyReports();
         if (MainActivity.get() != null && (MainActivity.get().tab == 2 || MainActivity.get().stockOpen) && ticks % 3 == 0) loadStock(null);
         if (canManage && adminLive) {
             if ("staff".equals(adminTab)) loadStaff();

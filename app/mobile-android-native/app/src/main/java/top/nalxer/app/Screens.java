@@ -68,6 +68,23 @@ public final class Screens {
 
     private static View tag(String text, int color) { return Ui.badge(text, color); }
 
+    // 服务端提交记录使用 handled(boolean) + result(accepted/rejected)，没有 status 字段。
+    private static boolean reportHandled(JSONObject r) {
+        if (r == null) return false;
+        String st = J.s(r, "status").trim().toLowerCase(Locale.ROOT);
+        if (st.equals("handled") || st.equals("resolved") || st.equals("accepted") || st.equals("rejected")) return true;
+        if (st.equals("pending") || st.equals("open") || st.equals("unhandled")) return false;
+        return J.b(r, "handled");
+    }
+
+    private static boolean reportRejected(JSONObject r) {
+        if (!reportHandled(r)) return false;
+        String res = J.s(r, "result").trim().toLowerCase(Locale.ROOT);
+        if (res.equals("rejected") || res.equals("reject") || res.equals("denied") || res.equals("refused") || res.equals("declined")) return true;
+        String st = J.s(r, "status").trim().toLowerCase(Locale.ROOT);
+        return st.equals("rejected") || st.equals("reject");
+    }
+
     // =====================================================================
     // 登录
     // =====================================================================
@@ -398,9 +415,16 @@ public final class Screens {
                 row.addView(txt, Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
                 txt.addView(Ui.tv("#" + J.i(rp, "id") + " " + kt + (tgt.isEmpty() ? "" : " · " + tgt), 13, Ui.text(), true));
                 txt.addView(Ui.small(J.s(rp, "reason")));
-                String st = J.s(rp, "status");
-                String stl = st.equals("handled") ? "已处理" : st.equals("rejected") ? "不处理" : "待处理";
-                row.addView(tag(stl, st.equals("handled") ? Ui.green() : st.equals("rejected") ? Ui.muted() : Ui.orange()));
+                boolean handled = reportHandled(rp);
+                boolean rejected = reportRejected(rp);
+                String stl = !handled ? "待处理" : rejected ? "不处理" : "已处理";
+                row.addView(tag(stl, !handled ? Ui.orange() : rejected ? Ui.muted() : Ui.green()));
+                if (handled) {
+                    String who = J.s(rp, "handler").trim();
+                    String note = J.s(rp, "note").trim();
+                    String footer = (who.isEmpty() ? "" : "处理人 " + who) + (!who.isEmpty() && !note.isEmpty() ? " · " : "") + note;
+                    if (!footer.isEmpty()) txt.addView(Ui.small(footer));
+                }
             }
         }
         return scroll(root);
