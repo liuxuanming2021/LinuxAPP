@@ -53,7 +53,7 @@ public final class Screens {
 
     private static LinearLayout page() {
         LinearLayout l = Ui.col();
-        l.setPadding(Ui.dp(16), Ui.dp(6), Ui.dp(16), Ui.dp(24));
+        l.setPadding(Ui.dp(16), Ui.dp(12), Ui.dp(16), Ui.dp(32));
         return l;
     }
     private static View scroll(LinearLayout content) {
@@ -281,11 +281,11 @@ public final class Screens {
     // =====================================================================
     public static View me(Activity a) {
         LinearLayout root = page();
-        if (!Store.servers.isEmpty() && Store.servers.size() > 1) gap(root, serverBar(a), 4);
+        if (!Store.servers.isEmpty() && Store.servers.size() > 1) gap(root, serverBar(a), 8);
 
         // 资料卡
         LinearLayout prof = Ui.card(16);
-        gap(root, prof, 8);
+        gap(root, prof, 12);
         prof.setLayoutParams(Ui.match());
         LinearLayout top = Ui.row();
         prof.addView(top);
@@ -308,15 +308,15 @@ public final class Screens {
 
         // 三个统计
         LinearLayout stats = Ui.row();
-        gap(root, stats, 10);
+        gap(root, stats, 12);
         stats.setLayoutParams(Ui.match());
-        stats.addView(stat("金币", Store.hasCoins ? Ui.shortNum(Store.coins) : "—", Store.hasCoins ? R.drawable.ic_coin : 0), Ui.margins(Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1), 0, 0, 5, 0));
-        stats.addView(stat("点券", Store.hasPoints ? "💎 " + Ui.shortNum(Store.points) : "—"), Ui.margins(Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1), 5, 0, 5, 0));
-        stats.addView(stat("等级", String.valueOf(Store.level)), Ui.margins(Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1), 5, 0, 0, 0));
+        stats.addView(stat("金币", Store.hasCoins ? Ui.shortNum(Store.coins) : "—", Store.hasCoins ? R.drawable.ic_coin : 0), Ui.margins(Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1), 0, 0, 6, 0));
+        stats.addView(stat("点券", Store.hasPoints ? "💎 " + Ui.shortNum(Store.points) : "—"), Ui.margins(Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1), 6, 0, 6, 0));
+        stats.addView(stat("等级", String.valueOf(Store.level)), Ui.margins(Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1), 6, 0, 0, 0));
 
         // 经验
         LinearLayout exp = Ui.card(16);
-        gap(root, exp, 12);
+        gap(root, exp, 14);
         exp.setLayoutParams(Ui.match());
         LinearLayout er = Ui.row();
         exp.addView(er);
@@ -336,7 +336,7 @@ public final class Screens {
 
         // 签到
         LinearLayout ci = Ui.card(16);
-        gap(root, ci, 12);
+        gap(root, ci, 14);
         ci.setLayoutParams(Ui.match());
         LinearLayout cr = Ui.row();
         ci.addView(cr);
@@ -363,7 +363,7 @@ public final class Screens {
 
         // 反馈
         LinearLayout fb = Ui.card(16);
-        gap(root, fb, 12);
+        gap(root, fb, 14);
         fb.setLayoutParams(Ui.match());
         fb.addView(Ui.tv("反馈", 16, Ui.text(), true));
         gap(fb, Ui.small("提交后管理员会在服务器里看到"), 2);
@@ -477,10 +477,14 @@ public final class Screens {
         String[] tabs = {"公屏", "队伍频道", "队伍"};
         gap(root, Ui.seg(tabs, chatSub, i -> {
             chatSub = i;
-            if (i == 0) Store.setChannel("world");
-            else if (i == 1) Store.setChannel("team");
-            if (i < 2) Store.loadChat(); else Store.loadTeam();
-            Store.changed();
+            if (i == 0 || i == 1) {
+                // setChannel 已经清空旧频道消息并触发重建；紧接着只为新频道发起请求
+                Store.setChannel(i == 0 ? "world" : "team");
+                Store.loadChat();
+            } else {
+                Store.loadTeam();
+                Store.changed();
+            }
         }), 4);
         if (chatSub == 2) {
             // 队伍面板在下方直接渲染（构建界面时绝不能调用 Store.changed()，否则会无限重建）
@@ -681,7 +685,8 @@ public final class Screens {
             }
             boolean mine = nm.equalsIgnoreCase(self);
             LinearLayout outer = Ui.col();
-            outer.setGravity(mine ? Gravity.END : Gravity.START);
+            // 明确用 LEFT/RIGHT，保证自己消息上方的小字元信息也贴右，和气泡对齐
+            outer.setGravity(mine ? Gravity.RIGHT : Gravity.LEFT);
             TextView meta = Ui.small((mine ? "我" : nm) + (time.isEmpty() ? "" : " · " + time) + tag);
             outer.addView(meta);
             TextView bubble = Ui.tv(txt, 14, mine ? Color.WHITE : Ui.text());
@@ -891,7 +896,7 @@ public final class Screens {
     // =====================================================================
     public static View shop(Activity a) {
         LinearLayout root = page();
-        LinearLayout head = Ui.card(14);
+        LinearLayout head = Ui.card(16);
         head.setLayoutParams(Ui.match());
         root.addView(head);
         LinearLayout hr = Ui.row();
@@ -914,34 +919,51 @@ public final class Screens {
         // 分类
         HorizontalScrollView hs = new HorizontalScrollView(Ui.ctx);
         hs.setHorizontalScrollBarEnabled(false);
-        LinearLayout chips = Ui.row();
+        final LinearLayout chips = Ui.row();
         hs.addView(chips);
-        chips.addView(catChip("", "全部", Store.shopCat.isEmpty()));
+        final LinearLayout body = Ui.col();
+        body.setLayoutParams(Ui.match());
+        buildShopChips(chips, body, a);
+        gap(root, hs, 14);
+        root.addView(body, Ui.match());
+        fillShopBody(body, a);
+        return scroll(root);
+    }
+
+    /** 只需重画分类条和下方商品区，不销毁整页；点分类不会闪一下或跳回顶部。 */
+    private static void buildShopChips(final LinearLayout chips, final LinearLayout body, final Activity a) {
+        chips.removeAllViews();
+        chips.addView(catChip("", "全部", Store.shopCat.isEmpty(), () -> { Store.shopCat = ""; buildShopChips(chips, body, a); fillShopBody(body, a); }));
         for (JSONObject c : Store.shopCats) {
             String id = J.s(c, "id");
             String icon = J.s(c, "icon");
             String nm = J.s(c, "name");
             // 顶部已经有本地的「全部」，服务端若也返回 all/全部 分类就不再重复显示
             if (id.isEmpty() || id.equals("all") || nm.equals("全部")) continue;
-            chips.addView(catChip(id, (icon + " " + nm).trim(), Store.shopCat.equals(id)));
+            final String cid = id;
+            chips.addView(catChip(cid, (icon + " " + nm).trim(), Store.shopCat.equals(cid), () -> {
+                Store.shopCat = cid; buildShopChips(chips, body, a); fillShopBody(body, a);
+            }));
         }
-        gap(root, hs, 10);
+    }
 
+    private static void fillShopBody(LinearLayout body, Activity a) {
+        body.removeAllViews();
         List<JSONObject> shown = new ArrayList<>();
         for (JSONObject it : Store.shopItems) {
             if (Store.shopCat.isEmpty() || Store.shopCat.equals(J.s(it, "category"))) shown.add(it);
         }
         if (!Store.shopLoaded) {
-            LinearLayout loading = Ui.card(14);
+            LinearLayout loading = Ui.card(16);
             loading.setLayoutParams(Ui.match());
-            gap(root, loading, 10);
+            gap(body, loading, 4);
             loading.addView(Ui.tv("正在读取商品…", 14, Ui.text2(), true));
             gap(loading, Ui.small("马上就好，正在从服务器获取线上商店"), 4);
-            gap(root, progressLine(), 8);
+            gap(body, progressLine(), 8);
         } else if (!Store.shopError.isEmpty()) {
-            LinearLayout errCard = Ui.card(14);
+            LinearLayout errCard = Ui.card(16);
             errCard.setLayoutParams(Ui.match());
-            gap(root, errCard, 10);
+            gap(body, errCard, 4);
             errCard.addView(Ui.tv("获取不到商品", 15, Ui.red(), true));
             gap(errCard, Ui.tv(Store.shopError, 13, Ui.text2()), 5);
             gap(errCard, Ui.small("请检查网络或服务器状态，点下面按钮重新获取。"), 4);
@@ -951,25 +973,25 @@ public final class Screens {
         } else if (shown.isEmpty()) {
             TextView tip = Ui.small("这个分类还没有商品");
             tip.setPadding(0, Ui.dp(8), 0, Ui.dp(8));
-            gap(root, tip, 4);
+            gap(body, tip, 4);
         }
         for (JSONObject it : shown) {
             boolean locked = J.b(it, "locked");
             boolean maxed = J.b(it, "maxed");
             boolean canBuy = J.b(it, "canBuy", true) && !locked;
-            LinearLayout card = Ui.card(14);
+            LinearLayout card = Ui.card(16);
             card.setLayoutParams(Ui.match());
-            gap(root, card, 10);
+            gap(body, card, 14);
             LinearLayout r = Ui.row();
             card.addView(r);
             r.setAlpha(canBuy || locked ? 1f : 0.65f);
             TextView ic = Ui.tv(J.s(it, "icon", "📦"), 24, Ui.text(), false, Gravity.CENTER);
             ic.setBackground(Ui.round(Ui.chip(), 12));
-            r.addView(ic, new LinearLayout.LayoutParams(Ui.dp(44), Ui.dp(44)));
+            r.addView(ic, new LinearLayout.LayoutParams(Ui.dp(46), Ui.dp(46)));
             LinearLayout box = Ui.col();
-            r.addView(box, Ui.margins(Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1), 12, 0, 6, 0));
-            box.addView(Ui.tv(J.s(it, "name"), 15, Ui.text(), true));
-            String desc = J.s(it, "desc"); if (!desc.isEmpty()) gap(box, Ui.tv(desc, 12, Ui.muted()), 3);
+            r.addView(box, Ui.margins(Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1), 14, 0, 8, 0));
+            box.addView(Ui.tv(J.s(it, "name"), 16, Ui.text(), true));
+            String desc = J.s(it, "desc"); if (!desc.isEmpty()) gap(box, Ui.tv(desc, 12, Ui.muted()), 5);
             String note = J.s(it, "note"); if (!note.isEmpty()) gap(box, Ui.tv(note, 11, Ui.muted()), 2);
             if (J.i(it, "limit") > 0) gap(box, Ui.tv("已买 " + J.i(it, "bought") + " / " + J.i(it, "limit"), 11, Ui.muted()), 2);
             String lr = J.s(it, "lockedReason"); if (!lr.isEmpty()) gap(box, Ui.tv(lr, 11, Ui.orange()), 2);
@@ -990,14 +1012,14 @@ public final class Screens {
             }
         }
         // 股市入口
-        LinearLayout stock = Ui.card(14);
+        LinearLayout stock = Ui.card(16);
         stock.setLayoutParams(Ui.match());
-        gap(root, stock, 12);
+        gap(body, stock, 16);
         LinearLayout sr = Ui.row();
         stock.addView(sr);
         TextView sicon = Ui.tv("📈", 22, Ui.text(), false, Gravity.CENTER);
         sicon.setBackground(Ui.round(Ui.chip(), 12));
-        sr.addView(sicon, new LinearLayout.LayoutParams(Ui.dp(44), Ui.dp(44)));
+        sr.addView(sicon, new LinearLayout.LayoutParams(Ui.dp(46), Ui.dp(46)));
         LinearLayout sbox = Ui.col();
         sr.addView(sbox, Ui.margins(Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1), 12, 0, 0, 0));
         sbox.addView(Ui.tv("交易所 · 股市", 15, Ui.text(), true));
@@ -1005,8 +1027,7 @@ public final class Screens {
         sr.addView(Ui.tv("›", 20, Ui.muted()));
         stock.setOnClickListener(v -> { MainActivity act = MainActivity.get(); if (act != null) act.openStock(); });
         TextView tip = Ui.tv("买东西直接从点券 / 金币里扣，失败会自动退回。买完立刻生效，不用重启服务器。", 12, Ui.muted());
-        gap(root, tip, 10);
-        return scroll(root);
+        gap(body, tip, 14);
     }
 
     /** 金币数值 + 原生矢量金币图标（老系统没有金币 emoji 字形，不会显示成方块）。 */
@@ -1030,11 +1051,11 @@ public final class Screens {
         return p;
     }
 
-    private static TextView catChip(String id, String text, boolean active) {
+    private static TextView catChip(String id, String text, boolean active, Runnable onClick) {
         TextView t = Ui.tv(text, 13, active ? Color.WHITE : Ui.text(), true);
-        t.setPadding(Ui.dp(14), Ui.dp(8), Ui.dp(14), Ui.dp(8));
+        t.setPadding(Ui.dp(16), Ui.dp(9), Ui.dp(16), Ui.dp(9));
         t.setBackground(Ui.round(active ? Ui.accent() : Ui.card(), 99));
-        t.setOnClickListener(v -> { Store.shopCat = id; Store.changed(); });
+        t.setOnClickListener(v -> onClick.run());
         LinearLayout.LayoutParams p = Ui.wrap(); p.setMargins(0, 0, Ui.dp(8), 0);
         t.setLayoutParams(p);
         return t;
@@ -1096,7 +1117,7 @@ public final class Screens {
         }
         LinearLayout list = Ui.card(16);
         list.setLayoutParams(Ui.match());
-        gap(root, list, 12);
+        gap(root, list, 14);
         if (Store.titleTotal > 0) list.addView(Ui.small("已解锁 " + Store.titleUnlocked + " / " + Store.titleTotal), Ui.margins(Ui.wrap(), 0, 0, 0, 6));
         if (Store.titles.isEmpty()) {
             TextView tip = Ui.small("服务器上没有配头衔，或者没装 LinuxTitle");
@@ -1139,7 +1160,7 @@ public final class Screens {
     public static View more(Activity a) {
         LinearLayout root = page();
         if (Store.canManage) {
-            LinearLayout c = Ui.card(14);
+            LinearLayout c = Ui.card(16);
             c.setLayoutParams(Ui.match());
             root.addView(c);
             LinearLayout r = Ui.row();
@@ -1155,9 +1176,9 @@ public final class Screens {
             c.setOnClickListener(v -> { MainActivity act = MainActivity.get(); if (act != null) act.openAdmin(); });
         }
         // 账号卡
-        LinearLayout acc = Ui.card(14);
+        LinearLayout acc = Ui.card(16);
         acc.setLayoutParams(Ui.match());
-        gap(root, acc, 12);
+        gap(root, acc, 14);
         acc.addView(Ui.infoRow("登录账号", Store.name));
         acc.addView(Ui.infoRow("服务器", Store.serverText.replaceFirst("^https?://", "")));
         acc.addView(Ui.infoRow("玩家身份", Ui.roleLabel(Store.role)));
@@ -1166,9 +1187,9 @@ public final class Screens {
         acc.addView(Ui.infoRow("连接加密", Store.secure ? "已加密（AES-256-GCM）" : "明文（服务器未强制加密）", Store.secure ? Ui.green() : Ui.text()));
 
         // 显示与提醒
-        LinearLayout disp = Ui.card(14);
+        LinearLayout disp = Ui.card(16);
         disp.setLayoutParams(Ui.match());
-        gap(root, disp, 12);
+        gap(root, disp, 14);
         final boolean[] darkMode = {Store.dark};
         disp.addView(switchRow("深色模式", "默认深色，可切换浅色", darkMode[0], true, on -> {
             Store.dark = on; Ui.dark = on; Store.savePrefs(); Store.changed();
@@ -1185,9 +1206,9 @@ public final class Screens {
         }));
 
         // 强调色
-        LinearLayout th = Ui.card(14);
+        LinearLayout th = Ui.card(16);
         th.setLayoutParams(Ui.match());
-        gap(root, th, 12);
+        gap(root, th, 14);
         th.addView(Ui.tv("强调色", 15, Ui.text(), true));
         LinearLayout sw = Ui.row();
         gap(th, sw, 10);
@@ -1204,9 +1225,9 @@ public final class Screens {
         gap(th, Ui.small("现在是「" + Ui.ACCENT_NAMES[Math.max(0, Math.min(Store.accentIndex, 5))] + "」，主按钮和选中态都会跟着变"), 8);
 
         // 接口地址
-        LinearLayout srv = Ui.card(14);
+        LinearLayout srv = Ui.card(16);
         srv.setLayoutParams(Ui.match());
-        gap(root, srv, 12);
+        gap(root, srv, 14);
         srv.addView(Ui.tv("接口地址", 15, Ui.text(), true));
         final EditText url = Ui.edit("https://服务器IP:49283", Store.serverText);
         url.setInputType(InputType.TYPE_TEXT_VARIATION_URI);
@@ -1238,9 +1259,9 @@ public final class Screens {
         gap(srv, result, 4);
 
         // 多服务器
-        LinearLayout multi = Ui.card(14);
+        LinearLayout multi = Ui.card(16);
         multi.setLayoutParams(Ui.match());
-        gap(root, multi, 12);
+        gap(root, multi, 14);
         multi.addView(Ui.tv("服务器列表", 15, Ui.text(), true));
         multi.addView(Ui.small("最多保存 5 台服务器，点击即可切换"), Ui.margins(Ui.wrap(), 0, 2, 0, 6));
         for (int i = 0; i < Store.servers.size(); i++) {
@@ -1267,9 +1288,9 @@ public final class Screens {
         add.setOnClickListener(v -> addServerDialog(a));
 
         // 关于
-        LinearLayout about = Ui.card(14);
+        LinearLayout about = Ui.card(16);
         about.setLayoutParams(Ui.match());
-        gap(root, about, 12);
+        gap(root, about, 14);
         about.addView(Ui.infoRow("服务器插件", Store.serverVersion.isEmpty() ? "读取中…" : Store.serverName + " " + Store.serverVersion));
         about.addView(Ui.infoRow("App 版本", MainActivity.APP_VERSION + " · 原生安卓版"));
         about.addView(Ui.infoRow("当前服务器", Store.serverText.replaceFirst("^https?://", "")));

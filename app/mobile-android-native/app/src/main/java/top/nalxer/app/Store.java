@@ -65,6 +65,8 @@ public final class Store {
     public static boolean marketAlertNew = false;
     public static String chatDraft = "";
     private static volatile boolean chatBusy = false;
+    /** 聊天请求代次：切换公屏/队伍时递增，旧频道晚到的响应直接丢弃，不能串到新频道。 */
+    private static volatile int chatEpoch = 0;
 
     // 头衔
     public static List<JSONObject> titles = new ArrayList<>();
@@ -258,7 +260,7 @@ public final class Store {
         exec.execute(() -> {
             try {
                 Api.handshake();
-                secure = true;
+                secure = Api.isEncrypted();
                 JSONObject r = Api.post("/api/login", J.obj("name", nm, "password", password, "ver", Api.APP_VERSION));
                 if (!J.b(r, "ok") || J.s(r, "token").isEmpty()) {
                     final String msg = J.s(r, "message", "登录失败");
@@ -316,13 +318,14 @@ public final class Store {
         exec.execute(() -> {
             try {
                 Api.handshake();
+                secure = Api.isEncrypted();
                 JSONObject r = Api.get("/api/me");
                 if (!J.b(r, "ok")) { main.post(() -> { prefs.edit().remove("token").apply(); Api.token = null; changed(); }); return; }
-                main.post(() -> { parseMe(r); loggedIn = true; refreshed(); changed(); });
+                main.post(() -> { parseMe(r); loggedIn = true; secure = Api.isEncrypted(); refreshed(); changed(); });
                 refreshAll();
                 loadTeam(); loadTitles();
             } catch (Exception e) {
-                main.post(() -> { prefs.edit().remove("token").apply(); Api.token = null; changed(); });
+                main.post(() -> { prefs.edit().remove("token").apply(); Api.token = null; secure = false; changed(); });
             }
         });
     }
@@ -383,6 +386,33 @@ public final class Store {
         return b.toString();
     }
     private static String afterSaleSig() { return coins + ":" + points; }
+    /** 供 MainActivity 按当前页面筛选真正相关的数据，避免别的页面/后台轮询变化也触发本页重建。 */
+    public static String pageSig() {
+        StringBuilder b = new StringBuilder(256);
+        int tab = MainActivity.get() == null ? 0 : MainActivity.get().tab;
+        if (tab == 0) {
+            b.append(name).append('|').append(role).append('|').append(identityLabel).append('|').append(uuid)
+             .append('|').append(coins).append('|').append(points).append('|').append(hasCoins).append('|').append(hasPoints)
+             .append('|').append(level).append('|').append(expPct).append('|').append(expInto).append('|').append(expNext).append('|').append(expTotal)
+             .append('|').append(teamName).append('|').append(titleName).append('|').append(checkInDays).append('|').append(signedToday)
+             .append('|').append(signStreak).append('|').append(buffAuto).append('|').append(buffAutoLeft).append('|').append(buffDouble).append('|').append(buffDoubleLeft)
+             .append('|').append(signedToday).append('|').append(myReports).append('|').append(reportsAvailable);
+        } else if (tab == 2) {
+            b.append(shopLoaded).append('|').append(shopError).append('|').append(shopCat).append('|').append(shopCats).append('|').append(shopItems)
+             .append('|').append(shopBalance).append('|').append(coins).append('|').append(points).append('|').append(hasCoins).append('|').append(hasPoints).append('|').append(level);
+        } else if (tab == 3) {
+            b.append(titles).append('|').append(activeTitle).append('|').append(activeTitleId).append('|').append(titleUnlocked).append('|').append(titleTotal).append('|').append(titleName);
+        } else if (tab == 4) {
+            b.append(name).append('|').append(role).append('|').append(identityLabel).append('|').append(teamName).append('|').append(titleName).append('|').append(secure)
+             .append('|').append(serverName).append('|').append(serverVersion).append('|').append(serverText).append('|').append(servers)
+             .append('|').append(accentIndex).append('|').append(dark).append('|').append(notifyInApp).append('|').append(notifyOut).append('|').append(caps);
+        } else if (tab == 1) {
+            b.append(teamAvailable).append('|').append(myTeams).append('|').append(serverTeams).append('|').append(teamId).append('|').append(name);
+        } else {
+            return liveSig();
+        }
+        return b.toString();
+    }
     private static String chatSig() {
         StringBuilder b = new StringBuilder(256);
         b.append(channel).append(':').append(chatSince);
@@ -489,48 +519,78 @@ public final class Store {
     // ---------- 聊天 ----------
     public static void setChannel(String ch) {
         channel = ch; messages = new ArrayList<>(); chatSince = 0; chatDraft = "";
+        chatEpoch++;
+        chatBusy = false;
         changed();
     }
 
     public static void loadChat() {
         if (!loggedIn || chatBusy) return;
         chatBusy = true;
-        final String q0 = "/api/chat?since=" + chatSince + "&limit=80";
-        if ("team".equals(channel)) {
+        final int epoch = chatEpoch;
+        final String ch = channel;
+        final int since = chatSince;
+        final String q0 = "/api/chat?since=" + since + "&limit=80";
+        if ("team".equals(ch)) {
             if (teamId == null || teamId.isEmpty()) {
                 exec.execute(() -> {
                     try {
                         JSONObject t = Api.get("/api/team");
                         List<JSONObject> mt = J.a(t, "myTeams");
                         final String tid = mt.isEmpty() ? "" : J.s(mt.get(0), "id");
-                        main.post(() -> { teamId = tid; myTeams = mt; });
-                        if (tid.isEmpty()) { chatBusy = false; return; }
-                        chatRound(q0 + "&channel=team&team=" + tid);
-                    } catch (Exception e) { chatBusy = false; }
+                        if (epoch != chatEpoch) return;
+                        main.post(() -> {
+                            if (epoch != chatEpoch) return;
+                            teamId = tid; myTeams = mt;
+                            if (tid.isEmpty()) { chatBusy = false; if (onSilent != null) onSilent.run(); }
+                        });
+                        if (tid.isEmpty()) return;
+                        chatRound(q0 + "&channel=team&team=" + tid, epoch, ch);
+                    } catch (Exception e) {
+                        main.post(() -> { if (epoch == chatEpoch) chatBusy = false; });
+                    }
                 });
                 return;
             }
-            exec.execute(() -> chatRound(q0 + "&channel=team&team=" + teamId));
+            exec.execute(() -> chatRound(q0 + "&channel=team&team=" + teamId, epoch, ch));
             return;
         }
-        exec.execute(() -> chatRound(q0));
+        exec.execute(() -> chatRound(q0, epoch, ch));
     }
 
-    private static void chatRound(String q) {
+    private static void chatRound(String q, int epoch, String reqChannel) {
         try {
             JSONObject r = Api.get(q);
-            applyMute(r);
+            if (epoch != chatEpoch) return;
             final List<JSONObject> fresh = J.a(r, "messages");
             final boolean reset = J.b(r, "reset");
             final int last = J.i(r, "last");
-            main.post(() -> applyChat(fresh, reset, last));
+            final boolean mutedOut = J.b(r, "muted");
+            final boolean hasMuteLeftSec = r.has("muteLeftSec"), hasMuteLeft = r.has("muteLeft");
+            final double muteLeftOut = r.has("muteLeftSec") ? J.d(r, "muteLeftSec") : J.d(r, "muteLeft");
+            main.post(() -> applyChat(fresh, reset, last, epoch, reqChannel, mutedOut, hasMuteLeftSec, hasMuteLeft, muteLeftOut));
         } catch (Exception ignore) {
-            chatBusy = false;
+            main.post(() -> { if (epoch == chatEpoch) chatBusy = false; });
         }
     }
 
-    private static void applyChat(List<JSONObject> fresh, boolean reset, int last) {
+    private static void applyChat(List<JSONObject> fresh, boolean reset, int last, int epoch, String reqChannel,
+                                  boolean mutedOut, boolean hasMuteLeftSec, boolean hasMuteLeft, double muteLeftOut) {
+        // 晚到的旧频道响应（例如刚切到队伍频道时公屏请求才返回）直接丢弃，不碰当前状态
+        if (epoch != chatEpoch || !reqChannel.equals(channel)) return;
         chatBusy = false;
+        muted = mutedOut;
+        if (hasMuteLeftSec || hasMuteLeft) muteLeftSec = muteLeftOut;
+        // 服务端应按频道过滤；客户端再做一道保险，只接收当前频道的消息
+        List<JSONObject> filtered = new ArrayList<>();
+        for (JSONObject m : fresh) {
+            String mc = J.s(m, "channel", "world");
+            if ("team".equals(reqChannel)) {
+                if (!"team".equals(mc)) continue;
+            } else if ("team".equals(mc)) continue;
+            filtered.add(m);
+        }
+        fresh = filtered;
         JSONObject hit = null;
         for (int i = fresh.size() - 1; i >= 0; i--) {
             String txt = J.s(fresh.get(i), "text");

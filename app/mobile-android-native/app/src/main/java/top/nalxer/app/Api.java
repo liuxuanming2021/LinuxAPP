@@ -24,7 +24,7 @@ import javax.crypto.spec.SecretKeySpec;
 
 /** 与 LinuxAPP 插件通信：RSA-2048 握手换取 AES-256-GCM 会话密钥，之后请求/响应体加密。 */
 public final class Api {
-    public static final String APP_VERSION = "26.13.93";
+    public static final String APP_VERSION = "26.13.94";
     public static final String CLIENT = "LinuxAPP-Android";
 
     public static String base = "https://api.nalxer.top:28072";
@@ -42,6 +42,9 @@ public final class Api {
     }
 
     public static void resetSession() { aesKey = null; sessionId = null; }
+
+    /** 当前是否已经完成 RSA 握手并持有 AES-256-GCM 会话密钥。 */
+    public static boolean isEncrypted() { return aesKey != null && sessionId != null; }
 
     public static synchronized void handshake() throws Exception {
         if (privKey == null) {

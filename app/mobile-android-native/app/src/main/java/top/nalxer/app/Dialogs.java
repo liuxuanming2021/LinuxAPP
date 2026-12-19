@@ -27,7 +27,9 @@ public final class Dialogs {
     public interface OnText { void run(String text); }
 
     public static AlertDialog.Builder b(Activity a) {
-        return new AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert);
+        return new AlertDialog.Builder(a, Ui.dark
+                ? android.R.style.Theme_DeviceDefault_Dialog_Alert
+                : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert);
     }
 
     private static AlertDialog track(AlertDialog d, Activity a) {

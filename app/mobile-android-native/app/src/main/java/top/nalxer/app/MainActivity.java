@@ -86,6 +86,7 @@ public class MainActivity extends Activity {
         Ui.ctx = this;
         Ui.accentIndex = Store.accentIndex;
         Ui.dark = Store.dark;
+        Ui.applyWindow(this);
         root = new FrameLayout(this);
         root.setBackgroundColor(Ui.bg());
         setContentView(root);
@@ -151,7 +152,9 @@ public class MainActivity extends Activity {
     public void rebuild(boolean resetScroll) {
         if (isFinishing()) return;
         Ui.accentIndex = Store.accentIndex; Ui.dark = Store.dark;
+        Ui.applyWindow(this);
         root.setBackgroundColor(Ui.bg());
+        mainCol.setBackgroundColor(Ui.bg());
         // 静默刷新（轮询/局部数据变化）前记住当前滚动位置，重建后恢复，绝不把用户弹回顶部
         int keepY = -1;
         boolean stickChatBottom = false;
@@ -174,7 +177,7 @@ public class MainActivity extends Activity {
         if (!Store.loggedIn) {
             View v = Screens.login(this);
             mainCol.addView(v, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-            lastSilentSig = Store.liveSig();
+            lastSilentSig = Store.pageSig();
             return;
         }
         // 顶栏：对齐 iOS 原生 NavigationView（.inline 标题居中、17pt semibold、右侧 arrow.clockwise 刷新图标）
@@ -265,18 +268,21 @@ public class MainActivity extends Activity {
             bottomBar.addView(tabRow, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             mainCol.addView(bottomBar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         }
-        lastSilentSig = Store.liveSig();
+        lastSilentSig = Store.pageSig();
         final boolean chatBottom = (resetScroll || stickChatBottom) && !adminOpen && !stockOpen && tab == 1 && Screens.chatSub < 2;
-        if (keepY > 0 || chatBottom) {
-            final int ky = keepY;
-            mainCol.postDelayed(() -> {
-                if (serial != rebuildSerial || isFinishing()) return;
-                ScrollView ns = findVerticalScroll(contentWrap);
-                if (ns == null || ns.getChildCount() == 0) return;
-                int maxY = Math.max(0, ns.getChildAt(0).getHeight() - ns.getHeight());
-                if (chatBottom) ns.scrollTo(0, maxY);
-                else if (ky >= 0) ns.scrollTo(0, Math.min(ky, maxY));
-            }, 100);
+        if (keepY > 0 && !chatBottom) {
+            ScrollView ns = findVerticalScroll(contentWrap);
+            if (ns instanceof Ui.KeepScrollView) {
+                // 新视图第一次 layout 时直接定位到原位置，中间不经过“顶部”那一帧，也不延迟抖动
+                ((Ui.KeepScrollView) ns).pendingY = keepY;
+            } else if (ns != null) {
+                final int restoreY = keepY;
+                ns.post(() -> {
+                    if (serial != rebuildSerial || ns != findVerticalScroll(contentWrap) || isFinishing()) return;
+                    int maxY = ns.getChildCount() > 0 ? Math.max(0, ns.getChildAt(0).getHeight() - ns.getHeight()) : 0;
+                    ns.scrollTo(0, Math.min(restoreY, maxY));
+                });
+            }
         }
     }
 
@@ -319,7 +325,7 @@ public class MainActivity extends Activity {
         View f = getCurrentFocus();
         if (f instanceof EditText) return;
         // 数据没有任何变化就什么都不做；有变化才安静重建并恢复滚动位置
-        String sig = Store.liveSig();
+        String sig = Store.pageSig();
         if (sig.equals(lastSilentSig)) return;
         lastSilentSig = sig;
         rebuild(false);

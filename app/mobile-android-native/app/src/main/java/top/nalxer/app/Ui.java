@@ -1,18 +1,22 @@
 package top.nalxer.app;
 
+import android.app.Activity;
 import android.content.Context;
 import android.content.res.ColorStateList;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
 import android.text.InputType;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
@@ -49,6 +53,35 @@ public final class Ui {
     public static int red() { return 0xFFE5484D; }
     public static int orange() { return 0xFFF5A524; }
     public static int yellow() { return 0xFFF5C542; }
+
+    /** 把当前明暗主题同步到整个窗口：内容底色、状态栏、导航栏和系统栏图标都要跟着切换。 */
+    public static void applyWindow(Activity a) {
+        if (a == null) return;
+        try {
+            Window w = a.getWindow();
+            int bg = bg();
+            w.setBackgroundDrawable(new ColorDrawable(bg));
+            w.addFlags(android.view.WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+            w.setStatusBarColor(bg);
+            w.setNavigationBarColor(bg);
+            View decor = w.getDecorView();
+            int flags = decor.getSystemUiVisibility();
+            if (Build.VERSION.SDK_INT >= 23) {
+                if (dark) flags &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+                else flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            }
+            if (Build.VERSION.SDK_INT >= 26) {
+                if (dark) flags &= ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                else flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            }
+            decor.setSystemUiVisibility(flags);
+            decor.setBackgroundColor(bg);
+            if (a instanceof MainActivity) {
+                View content = ((MainActivity) a).findViewById(android.R.id.content);
+                if (content != null) content.setBackgroundColor(bg);
+            }
+        } catch (Throwable ignore) {}
+    }
 
     public static int dp(float v) { return Math.round(v * ctx.getResources().getDisplayMetrics().density); }
     public static float sp(float v) { return v * ctx.getResources().getDisplayMetrics().scaledDensity; }
@@ -178,13 +211,15 @@ public final class Ui {
     public static void add(LinearLayout parent, View child) {
         if (child == null) return;
         LinearLayout.LayoutParams p = child.getLayoutParams() instanceof LinearLayout.LayoutParams
-                ? (LinearLayout.LayoutParams) child.getLayoutParams() : match();
+                ? (LinearLayout.LayoutParams) child.getLayoutParams()
+                : (parent.getOrientation() == LinearLayout.HORIZONTAL ? wrap() : match());
         parent.addView(child, p);
     }
     public static void add(LinearLayout parent, View child, LinearLayout.LayoutParams p) { parent.addView(child, p); }
     public static void addSpaced(LinearLayout parent, View child, float topDp) {
         LinearLayout.LayoutParams p = child.getLayoutParams() instanceof LinearLayout.LayoutParams
-                ? (LinearLayout.LayoutParams) child.getLayoutParams() : match();
+                ? (LinearLayout.LayoutParams) child.getLayoutParams()
+                : (parent.getOrientation() == LinearLayout.HORIZONTAL ? wrap() : match());
         p.topMargin = dp(topDp);
         parent.addView(child, p);
     }
@@ -192,8 +227,26 @@ public final class Ui {
     public static View hSpacer() { View v = new View(ctx); v.setLayoutParams(lp(0, 1, 1)); return v; }
     public static View divider() { View v = new View(ctx); v.setBackgroundColor(cardLine()); v.setLayoutParams(matchH(1)); return v; }
 
+    /**
+     * 支持在首次布局时直接恢复到指定位置的 ScrollView。
+     * 刷新数据需要重建视图时，新视图在第一次 layout 里就滚到原来的位置，而不是先画一帧顶部再跳回去。
+     */
+    public static class KeepScrollView extends ScrollView {
+        public int pendingY = -1;
+        public KeepScrollView(Context c) { super(c); }
+        @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
+            super.onLayout(changed, l, t, r, b);
+            if (pendingY >= 0) {
+                int y = pendingY;
+                pendingY = -1;
+                int maxY = getChildCount() > 0 ? Math.max(0, getChildAt(0).getHeight() - (getHeight() - getPaddingTop() - getPaddingBottom())) : 0;
+                scrollTo(0, Math.min(y, maxY));
+            }
+        }
+    }
+
     public static ScrollView scroll(View content, float padDp) {
-        ScrollView s = new ScrollView(ctx);
+        ScrollView s = new KeepScrollView(ctx);
         s.setFillViewport(true);
         s.setClipToPadding(false);
         s.setPadding(dp(padDp), dp(padDp), dp(padDp), dp(padDp));
@@ -204,7 +257,7 @@ public final class Ui {
     public static LinearLayout infoRow(String label, String value) { return infoRow(label, value, text()); }
     public static LinearLayout infoRow(String label, String value, int valueColor) {
         LinearLayout r = row();
-        r.setPadding(0, dp(8), 0, dp(8));
+        r.setPadding(0, dp(10), 0, dp(10));
         TextView k = tv(label, 14, text2());
         TextView v = tv(value, 14, valueColor, true);
         v.setGravity(Gravity.RIGHT);
